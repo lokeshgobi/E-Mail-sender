@@ -1,0 +1,24 @@
+# Secrets — never commit real credentials
+.env
+.env.*
+!.env.example
+
+# Dependencies
+node_modules/
+
+# Local-file fallback storage (used only when REDIS_URL isn't set)
+data/
+
+# Logs
+npm-debug.log*
+*.log
+
+# OS/editor junk
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Build/test leftovers
+coverage/
+*.tmp
