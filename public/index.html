@@ -1,0 +1,1914 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MailFlow — Business Email Automation</title>
+<style>
+  :root {
+    --bg: #F6F7FB;
+    --card: #FFFFFF;
+    --primary: #111827;
+    --primary-hover: #1F2937;
+    --success: #16A34A;
+    --success-bg: #EDFCF2;
+    --error: #DC2626;
+    --error-bg: #FEF2F2;
+    --border: #E5E7EB;
+    --muted: #6B7280;
+    --ring: rgba(17, 24, 39, 0.15);
+    --radius-card: 14px;
+    --radius-sm: 8px;
+  }
+
+  * { box-sizing: border-box; }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg);
+    color: var(--primary);
+    font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  body { line-height: 1.5; }
+
+  .app {
+    max-width: 1140px;
+    margin: 0 auto;
+    padding: 0 24px 96px;
+  }
+
+  a { color: inherit; }
+
+  /* ---------- Header ---------- */
+  header.top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 28px 0 24px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 32px;
+  }
+
+  .brand-mark { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+
+  .brand-mark .name {
+    font-size: 22px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+  }
+
+  .brand-mark .tagline {
+    font-size: 13.5px;
+    color: var(--muted);
+  }
+
+  .conn {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13.5px;
+    font-weight: 500;
+    color: var(--muted);
+    padding: 6px 12px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--card);
+  }
+
+  .dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--muted);
+    transition: background 0.2s ease;
+  }
+
+  .conn.online .dot { background: var(--success); box-shadow: 0 0 0 3px var(--success-bg); }
+  .conn.online { color: var(--success); border-color: #CDEEDA; }
+  .conn.offline .dot { background: var(--error); box-shadow: 0 0 0 3px var(--error-bg); }
+  .conn.offline { color: var(--error); border-color: #F6D2D2; }
+
+  /* ---------- Stats ---------- */
+  .stats {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 16px;
+    margin-bottom: 32px;
+  }
+
+  .stat-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-card);
+    padding: 20px 22px;
+    box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
+  }
+
+  .stat-card .label {
+    font-size: 13px;
+    color: var(--muted);
+    margin-bottom: 6px;
+  }
+
+  .stat-card .value {
+    font-size: 28px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+  }
+
+  .stat-card .value.status-draft { color: var(--muted); font-size: 20px; }
+  .stat-card .value.status-sending { color: var(--primary); font-size: 20px; }
+  .stat-card .value.status-complete { color: var(--success); font-size: 20px; }
+
+  /* ---------- Cards ---------- */
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-card);
+    padding: 28px;
+    margin-bottom: 20px;
+    box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
+  }
+
+  .card h2 {
+    font-size: 17px;
+    font-weight: 700;
+    margin: 0 0 4px;
+    letter-spacing: -0.01em;
+  }
+
+  .card .card-sub {
+    font-size: 13.5px;
+    color: var(--muted);
+    margin: 0 0 20px;
+  }
+
+  label.field-label {
+    display: block;
+    font-size: 13.5px;
+    font-weight: 600;
+    margin-bottom: 8px;
+  }
+
+  input[type="text"], textarea {
+    width: 100%;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--bg);
+    padding: 12px 14px;
+    font-size: 14.5px;
+    font-family: inherit;
+    color: var(--primary);
+    transition: border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
+  }
+
+  input[type="text"]:focus, textarea:focus {
+    outline: none;
+    border-color: var(--primary);
+    background: var(--card);
+    box-shadow: 0 0 0 3px var(--ring);
+  }
+
+  textarea {
+    min-height: 220px;
+    resize: vertical;
+    line-height: 1.6;
+  }
+
+  .field { margin-bottom: 20px; }
+  .field:last-child { margin-bottom: 0; }
+
+  .helper-text {
+    font-size: 12.5px;
+    color: var(--muted);
+    margin-top: 7px;
+  }
+
+  .char-count {
+    font-size: 12.5px;
+    color: var(--muted);
+    text-align: right;
+    margin-top: 7px;
+  }
+
+  /* ---------- Message toolbar / link insert ---------- */
+  .message-toolbar {
+    display: flex;
+    justify-content: flex-end;
+    margin-bottom: 8px;
+  }
+
+  .toolbar-btn {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--primary);
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 5px 12px;
+    cursor: pointer;
+    font-family: inherit;
+  }
+
+  .toolbar-btn:hover { background: #ECEEF3; }
+
+  .link-form {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 14px;
+    margin-bottom: 10px;
+  }
+
+  .link-form input[type="text"] { background: var(--card); }
+  .link-form-actions { display: flex; justify-content: flex-end; gap: 8px; }
+
+  .quick-send-panel {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 14px 16px;
+    margin: 14px 0 20px;
+  }
+  .quick-send-row {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 8px;
+  }
+  .quick-send-row input {
+    flex: 1;
+    min-width: 160px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--card);
+    padding: 9px 12px;
+    font-size: 13.5px;
+    font-family: inherit;
+  }
+  .quick-send-row button { flex-shrink: 0; padding: 9px 14px; font-size: 13px; }
+  @media (max-width: 640px) {
+    .quick-send-row { flex-direction: column; }
+    .quick-send-row input, .quick-send-row button { width: 100%; }
+  }
+  .link-form-actions .btn { padding: 8px 16px; font-size: 13px; }
+
+  /* ---------- Attachments ---------- */
+  .attach-actions {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-bottom: 10px;
+  }
+
+  .attachment-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .attachment-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 14px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    font-size: 13.5px;
+  }
+
+  .attachment-item .att-info {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+
+  .attachment-item .att-icon { font-size: 16px; flex-shrink: 0; }
+
+  .attachment-item .att-name {
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .attachment-item .att-size { color: var(--muted); flex-shrink: 0; }
+
+  .attachment-item .att-remove {
+    background: none;
+    border: none;
+    color: var(--muted);
+    cursor: pointer;
+    font-size: 13px;
+    font-family: inherit;
+    flex-shrink: 0;
+  }
+
+  .attachment-item .att-remove:hover { color: var(--error); }
+
+  .attachment-item.uploading { opacity: 0.6; }
+  .attachment-item .att-status { font-size: 12px; color: var(--muted); flex-shrink: 0; }
+  .attachment-item .att-status.error { color: var(--error); }
+
+  /* ---------- Upload ---------- */
+  .dropzone {
+    border: 1.5px dashed var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--bg);
+    padding: 40px 20px;
+    text-align: center;
+    cursor: pointer;
+    transition: border-color 0.15s ease, background 0.15s ease;
+  }
+
+  .dropzone:hover, .dropzone.dragover {
+    border-color: var(--primary);
+    background: #F0F1F5;
+  }
+
+  .dropzone .icon { font-size: 30px; margin-bottom: 10px; }
+  .dropzone .primary-text { font-size: 14.5px; font-weight: 600; margin-bottom: 4px; }
+  .dropzone .or-text { font-size: 12.5px; color: var(--muted); margin: 6px 0; }
+
+  .browse-btn {
+    display: inline-block;
+    font-size: 13.5px;
+    font-weight: 600;
+    padding: 8px 16px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--card);
+  }
+
+  .file-chip {
+    display: none;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 14px;
+    padding: 10px 14px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    font-size: 13.5px;
+  }
+
+  .file-chip.visible { display: flex; }
+  .file-chip .file-name { font-weight: 600; }
+  .file-chip .remove-file { color: var(--muted); cursor: pointer; font-size: 13px; background: none; border: none; font-family: inherit; }
+  .file-chip .remove-file:hover { color: var(--error); }
+
+  .csv-format {
+    margin-top: 18px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 14px 16px;
+  }
+
+  .csv-format .label { font-size: 12.5px; font-weight: 600; margin-bottom: 8px; color: var(--muted); }
+  .csv-format pre {
+    margin: 0;
+    font-family: "SF Mono", "Roboto Mono", Menlo, monospace;
+    font-size: 12.5px;
+    color: var(--primary);
+    line-height: 1.6;
+    white-space: pre-wrap;
+  }
+
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    font-family: inherit;
+    font-size: 14px;
+    font-weight: 600;
+    border-radius: var(--radius-sm);
+    padding: 11px 20px;
+    cursor: pointer;
+    border: 1px solid transparent;
+    transition: background 0.15s ease, opacity 0.15s ease, transform 0.05s ease;
+  }
+
+  .btn:active { transform: translateY(1px); }
+
+  .btn-primary { background: var(--primary); color: #fff; }
+  .btn-primary:hover:not(:disabled) { background: var(--primary-hover); }
+  .btn-primary:disabled { background: #D1D5DB; cursor: not-allowed; }
+
+  .btn-secondary { background: var(--card); color: var(--primary); border-color: var(--border); }
+  .btn-secondary:hover:not(:disabled) { background: var(--bg); }
+
+  .btn-block { width: 100%; margin-top: 16px; }
+
+  /* ---------- Recipient table ---------- */
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    font-size: 12.5px;
+    font-weight: 600;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    color: var(--primary);
+  }
+
+  .table-wrap {
+    margin-top: 18px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    overflow-x: auto;
+    max-height: 320px;
+    overflow-y: auto;
+  }
+
+  table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+
+  thead th {
+    position: sticky;
+    top: 0;
+    background: var(--bg);
+    text-align: left;
+    font-weight: 600;
+    color: var(--muted);
+    font-size: 12px;
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--border);
+    white-space: nowrap;
+  }
+
+  tbody td {
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--border);
+    white-space: nowrap;
+  }
+
+  tbody tr:last-child td { border-bottom: none; }
+  tbody tr:hover { background: var(--bg); }
+
+  .status-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 12px;
+    font-weight: 600;
+    padding: 3px 10px;
+    border-radius: 999px;
+  }
+
+  .status-pill.ready { background: var(--bg); color: var(--muted); }
+  .status-pill.invalid { background: var(--error-bg); color: var(--error); }
+  .status-pill.sending { background: #EFF3FF; color: #2952CC; }
+  .status-pill.sent { background: var(--success-bg); color: var(--success); }
+  .status-pill.failed { background: var(--error-bg); color: var(--error); }
+
+  .row-invalid td { color: var(--error); }
+
+  .empty-state {
+    text-align: center;
+    padding: 32px 10px;
+    color: var(--muted);
+    font-size: 13.5px;
+  }
+
+  /* ---------- Preview ---------- */
+  .preview-meta {
+    display: grid;
+    grid-template-columns: 90px 1fr;
+    row-gap: 10px;
+    font-size: 13.5px;
+    margin-bottom: 18px;
+  }
+
+  .preview-meta .k { color: var(--muted); }
+  .preview-meta .v { font-weight: 500; }
+
+  .preview-body {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 18px;
+    font-size: 14px;
+    line-height: 1.7;
+    white-space: pre-wrap;
+    word-break: break-word;
+    min-height: 100px;
+  }
+
+  .preview-body.empty { color: var(--muted); font-style: normal; }
+
+  .preview-note {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 14px;
+    font-size: 12.5px;
+    color: var(--muted);
+  }
+
+  /* ---------- Send section ---------- */
+  .send-card {
+    text-align: center;
+    padding: 36px 28px;
+  }
+
+  .send-card h2 { font-size: 19px; margin-bottom: 6px; }
+  .send-card p { font-size: 14px; color: var(--muted); margin: 0 0 22px; }
+
+  .btn-send {
+    font-size: 15px;
+    padding: 14px 36px;
+  }
+
+  .send-requirements {
+    margin-top: 16px;
+    font-size: 12.5px;
+    color: var(--muted);
+  }
+
+  .send-requirements ul {
+    list-style: none;
+    padding: 0;
+    margin: 8px 0 0;
+    display: inline-flex;
+    gap: 16px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  .send-requirements li { display: flex; align-items: center; gap: 6px; }
+  .send-requirements li.met { color: var(--success); }
+
+  /* ---------- Progress ---------- */
+  .progress-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 16px;
+  }
+
+  .progress-header h2 { margin: 0; }
+  .progress-count { font-size: 13.5px; color: var(--muted); font-weight: 500; }
+
+  .progress-bar-track {
+    height: 8px;
+    border-radius: 999px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    overflow: hidden;
+    margin-bottom: 20px;
+  }
+
+  .progress-bar-fill {
+    height: 100%;
+    background: var(--primary);
+    border-radius: 999px;
+    transition: width 0.3s ease;
+    width: 0%;
+  }
+
+  .progress-list { max-height: 280px; overflow-y: auto; border: 1px solid var(--border); border-radius: var(--radius-sm); }
+
+  .progress-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 14px;
+    font-size: 13.5px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .progress-row:last-child { border-bottom: none; }
+  .progress-row .email { font-weight: 500; }
+
+  /* ---------- Results ---------- */
+  .results-stats {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 16px;
+    margin-bottom: 24px;
+  }
+
+  .result-stat {
+    text-align: center;
+    padding: 20px 10px;
+    border-radius: var(--radius-sm);
+    background: var(--bg);
+    border: 1px solid var(--border);
+  }
+
+  .result-stat .num { font-size: 30px; font-weight: 700; letter-spacing: -0.02em; }
+  .result-stat .lbl { font-size: 12.5px; color: var(--muted); margin-top: 4px; }
+  .result-stat.sent .num { color: var(--success); }
+  .result-stat.failed .num { color: var(--error); }
+
+  .error-detail { font-size: 12px; color: var(--error); margin-top: 2px; }
+
+  /* ---------- Modal ---------- */
+  .modal-overlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(17, 24, 39, 0.5);
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    z-index: 100;
+  }
+
+  .modal-overlay.open { display: flex; }
+
+  .modal {
+    background: var(--card);
+    border-radius: var(--radius-card);
+    padding: 28px;
+    max-width: 440px;
+    width: 100%;
+    box-shadow: 0 20px 60px rgba(16, 24, 40, 0.25);
+  }
+
+  .modal h3 { margin: 0 0 8px; font-size: 18px; }
+  .modal p.modal-desc { font-size: 14px; color: var(--muted); margin: 0 0 18px; }
+
+  .modal-summary {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 14px 16px;
+    font-size: 13.5px;
+    margin-bottom: 22px;
+  }
+
+  .modal-summary .row { display: flex; justify-content: space-between; padding: 5px 0; }
+  .modal-summary .row .k { color: var(--muted); }
+  .modal-summary .msg-preview { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); color: var(--muted); line-height: 1.5; }
+
+  .modal-actions { display: flex; gap: 10px; }
+  .modal-actions .btn { flex: 1; }
+
+  /* ---------- Toasts ---------- */
+  .toast-stack {
+    position: fixed;
+    bottom: 24px;
+    right: 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    z-index: 200;
+  }
+
+  .toast {
+    background: var(--primary);
+    color: #fff;
+    padding: 12px 18px;
+    border-radius: var(--radius-sm);
+    font-size: 13.5px;
+    font-weight: 500;
+    box-shadow: 0 10px 30px rgba(16, 24, 40, 0.2);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    animation: toast-in 0.2s ease;
+    max-width: 320px;
+  }
+
+  .toast.success { background: var(--success); }
+  .toast.error { background: var(--error); }
+
+  @keyframes toast-in {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .hidden { display: none !important; }
+
+  /* ---------- Compose password gate ---------- */
+  .compose-gate {
+    max-width: 400px; margin: 100px auto; text-align: center;
+    background: var(--card); border: 1px solid var(--border); border-radius: var(--radius-card);
+    padding: 40px 32px; box-shadow: 0 1px 2px rgba(16,24,40,0.04);
+  }
+  .compose-gate .icon { font-size: 34px; margin-bottom: 12px; }
+  .compose-gate h2 { font-size: 18px; margin: 0 0 8px; }
+  .compose-gate p { font-size: 13.5px; color: var(--muted); margin: 0 0 22px; line-height: 1.6; }
+  .compose-gate input[type="password"] {
+    width: 100%; border: 1px solid var(--border); border-radius: var(--radius-sm);
+    background: var(--bg); padding: 12px 14px; font-size: 14.5px; font-family: inherit;
+    margin-bottom: 14px; text-align: center; box-sizing: border-box;
+  }
+  .compose-gate input[type="password"]:focus {
+    outline: none; border-color: var(--primary); background: var(--card); box-shadow: 0 0 0 3px var(--ring);
+  }
+  .compose-gate-error {
+    font-size: 13px; color: var(--error); background: var(--error-bg); border-radius: var(--radius-sm);
+    padding: 10px 14px; margin-bottom: 14px; display: none;
+  }
+  .compose-gate-error.visible { display: block; }
+
+  .flow-caption {
+    text-align: center;
+    color: var(--muted);
+    font-size: 13px;
+    margin: -8px 0 28px;
+  }
+
+  /* ---------- Focus visibility ---------- */
+  button:focus-visible, .dropzone:focus-visible, .browse-btn:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    * { animation: none !important; transition: none !important; }
+  }
+
+  /* ---------- Responsive ---------- */
+  @media (max-width: 860px) {
+    .stats { grid-template-columns: 1fr; }
+    .results-stats { grid-template-columns: 1fr; }
+  }
+
+  @media (max-width: 640px) {
+    .app { padding: 0 16px 80px; }
+    header.top { flex-direction: column; align-items: flex-start; gap: 14px; }
+    .card { padding: 20px; }
+    .btn-send { width: 100%; }
+    .preview-meta { grid-template-columns: 70px 1fr; }
+  }
+
+  .compose-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+  .compose-header-btn {
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+  @media (max-width: 480px) {
+    .compose-header {
+      flex-direction: column;
+      align-items: stretch;
+    }
+    .compose-header-btn {
+      width: 100%;
+    }
+  }
+</style>
+</head>
+<body>
+
+<div class="compose-gate hidden" id="composeGate">
+  <div class="icon">🔒</div>
+  <h2>Compose is locked</h2>
+  <p>Enter the compose password to draft and send campaigns.</p>
+  <form id="composeGateForm">
+    <input type="password" id="composeGatePassword" placeholder="Password" autocomplete="current-password">
+    <div class="compose-gate-error" id="composeGateError"></div>
+    <button type="submit" class="btn btn-primary btn-block" style="margin-top:0;">Unlock</button>
+  </form>
+</div>
+
+<div class="app hidden" id="appRoot">
+
+  <header class="top">
+    <div class="brand-mark">
+      <span class="name">MailFlow</span>
+      <span class="tagline">Simple business email automation</span>
+    </div>
+    <div style="display:flex; align-items:center; gap:12px;">
+      <a href="/" id="inboxLink" class="btn btn-secondary" style="text-decoration:none; padding:8px 14px; font-size:13px;">📥 Inbox</a>
+      <div class="conn offline" id="connIndicator">
+        <span class="dot"></span>
+        <span id="connText">Offline</span>
+      </div>
+    </div>
+  </header>
+
+  <p class="flow-caption">Compose &nbsp;→&nbsp; Upload Contacts &nbsp;→&nbsp; Preview &nbsp;→&nbsp; Confirm &nbsp;→&nbsp; Send &nbsp;→&nbsp; Results</p>
+
+  <section class="stats">
+    <div class="stat-card">
+      <div class="label">Recipients</div>
+      <div class="value" id="statRecipients">0</div>
+    </div>
+    <div class="stat-card">
+      <div class="label">Ready to Send</div>
+      <div class="value" id="statReady">0</div>
+    </div>
+    <div class="stat-card">
+      <div class="label">Campaign Status</div>
+      <div class="value status-draft" id="statStatus">Draft</div>
+    </div>
+  </section>
+
+  <!-- Composer -->
+  <section class="card">
+    <div class="compose-header">
+      <div>
+        <h2>Compose Email</h2>
+        <p class="card-sub">Write the exact message you want each recipient to receive.</p>
+      </div>
+      <button type="button" class="btn btn-secondary compose-header-btn" id="quickSendToggleBtn">👤 Send to one person</button>
+    </div>
+
+    <div class="quick-send-panel hidden" id="quickSendPanel">
+      <div class="quick-send-row">
+        <input type="text" id="quickSendName" placeholder="Name (optional)">
+        <input type="text" id="quickSendEmail" placeholder="Their email address">
+        <button type="button" class="btn btn-primary" id="quickSendBtn">Send to this person</button>
+        <button type="button" class="btn btn-secondary" id="quickSendCancelBtn">Cancel</button>
+      </div>
+      <div class="helper-text">Uses the subject and message below, sent to just this one address — skips the CSV list entirely. Handy for a quick one-off reply.</div>
+    </div>
+
+    <div class="field">
+      <label class="field-label" for="subjectInput">Subject</label>
+      <input type="text" id="subjectInput" placeholder="Enter your email subject..." autocomplete="off">
+    </div>
+
+    <div class="field">
+      <label class="field-label" for="messageInput">Message</label>
+      <div class="message-toolbar">
+        <button type="button" class="toolbar-btn" id="insertLinkBtn">🔗 Insert link</button>
+      </div>
+      <div class="link-form hidden" id="linkForm">
+        <input type="text" id="linkTextInput" placeholder="Link text (e.g. View the report)">
+        <input type="text" id="linkUrlInput" placeholder="https://...">
+        <div class="link-form-actions">
+          <button type="button" class="btn btn-secondary" id="linkCancelBtn">Cancel</button>
+          <button type="button" class="btn btn-primary" id="linkInsertBtn">Insert</button>
+        </div>
+      </div>
+      <textarea id="messageInput" placeholder="Write your complete email here..."></textarea>
+      <div class="helper-text">Your message will be sent exactly as written to each recipient. Any links you paste or insert become clickable automatically.</div>
+      <div class="char-count" id="charCount">0 characters</div>
+    </div>
+
+    <div class="field">
+      <label class="field-label">Attachments</label>
+      <div class="attach-actions">
+        <button type="button" class="btn btn-secondary" id="addFilesBtn">📎 Add Files</button>
+        <button type="button" class="btn btn-secondary" id="addFromDriveBtn" style="display:none">🗂️ Add from Google Drive</button>
+        <input type="file" id="attachmentInput" class="hidden" multiple>
+      </div>
+      <div class="helper-text">PDFs, images, or any other file — the same attachment(s) go to every recipient. 20MB total limit.</div>
+      <div class="attachment-list" id="attachmentList"></div>
+    </div>
+  </section>
+
+  <!-- Upload -->
+  <section class="card">
+    <h2>Recipients</h2>
+    <p class="card-sub">Upload a CSV file containing the people you want to contact.</p>
+
+    <div class="dropzone" id="dropzone" tabindex="0" role="button" aria-label="Upload CSV file">
+      <div class="icon">📄</div>
+      <div class="primary-text">Drop your CSV file here</div>
+      <div class="or-text">or</div>
+      <span class="browse-btn">Browse Files</span>
+      <input type="file" id="fileInput" accept=".csv" class="hidden">
+    </div>
+
+    <div class="file-chip" id="fileChip">
+      <span class="file-name" id="fileName"></span>
+      <button class="remove-file" id="removeFile" aria-label="Remove file">Remove</button>
+    </div>
+
+    <div class="csv-format">
+      <div class="label">Required CSV format</div>
+      <pre>name,email
+John,john@example.com
+Sarah,sarah@example.com</pre>
+    </div>
+
+    <button class="btn btn-primary" id="loadRecipientsBtn" disabled>Load Recipients</button>
+
+    <div id="recipientTableSection" class="hidden">
+      <div style="display:flex; align-items:center; justify-content:space-between; margin-top:22px;">
+        <span class="badge" id="recipientBadge">0 recipients loaded</span>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>#</th><th>Name</th><th>Email</th><th>Status</th></tr>
+          </thead>
+          <tbody id="recipientTableBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div id="recipientEmptyState" class="empty-state">No recipients loaded yet. Upload a CSV to get started.</div>
+  </section>
+
+  <!-- Preview -->
+  <section class="card">
+    <h2>Email Preview</h2>
+    <p class="card-sub">This is exactly what will be sent to each recipient.</p>
+
+    <div class="preview-meta">
+      <div class="k">From</div>
+      <div class="v">Your Business &lt;your@email.com&gt;</div>
+      <div class="k">To</div>
+      <div class="v">Multiple recipients</div>
+      <div class="k">Subject</div>
+      <div class="v" id="previewSubject">—</div>
+    </div>
+
+    <div class="preview-body empty" id="previewBody">Your message will appear here as you type.</div>
+
+    <div class="preview-note">
+      <span>ℹ️</span>
+      <span>Each recipient will receive an individual email. Other recipients' addresses are never shown.</span>
+    </div>
+  </section>
+
+  <!-- Send Campaign -->
+  <section class="card send-card" id="sendSection">
+    <h2>Ready to send?</h2>
+    <p>Review your email and recipient list before sending.</p>
+    <button class="btn btn-primary btn-send" id="sendCampaignBtn" disabled>Send Campaign</button>
+    <div class="send-requirements">
+      <ul>
+        <li id="reqSubject">○ Subject added</li>
+        <li id="reqMessage">○ Message added</li>
+        <li id="reqRecipients">○ Recipients loaded</li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- Sending Progress (hidden until sending starts) -->
+  <section class="card hidden" id="progressSection">
+    <div class="progress-header">
+      <h2>Sending Campaign...</h2>
+      <span class="progress-count" id="progressCount">0 / 0 emails sent</span>
+    </div>
+    <div class="progress-bar-track"><div class="progress-bar-fill" id="progressBarFill"></div></div>
+    <div class="progress-list" id="progressList"></div>
+  </section>
+
+  <!-- Results (hidden until send completes) -->
+  <section class="card hidden" id="resultsSection">
+    <h2>Campaign Complete</h2>
+    <p class="card-sub">Here's how your campaign performed.</p>
+
+    <div class="results-stats">
+      <div class="result-stat">
+        <div class="num" id="resultTotal">0</div>
+        <div class="lbl">Total</div>
+      </div>
+      <div class="result-stat sent">
+        <div class="num" id="resultSent">0</div>
+        <div class="lbl">Sent</div>
+      </div>
+      <div class="result-stat failed">
+        <div class="num" id="resultFailed">0</div>
+        <div class="lbl">Failed</div>
+      </div>
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Recipient</th><th>Email</th><th>Status</th></tr></thead>
+        <tbody id="resultsTableBody"></tbody>
+      </table>
+    </div>
+
+    <button class="btn btn-secondary btn-block" id="newCampaignBtn">Create New Campaign</button>
+  </section>
+
+</div>
+
+<!-- Confirmation Modal -->
+<div class="modal-overlay" id="modalOverlay">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <h3 id="modalTitle">Confirm Campaign</h3>
+    <p class="modal-desc" id="modalDesc">You are about to send this email to 0 recipients.</p>
+    <div class="modal-summary">
+      <div class="row"><span class="k">Recipients</span><span class="v" id="modalRecipientCount">0</span></div>
+      <div class="row"><span class="k">Subject</span><span class="v" id="modalSubject">—</span></div>
+      <div class="msg-preview" id="modalMessagePreview">—</div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-secondary" id="modalCancelBtn">Cancel</button>
+      <button class="btn btn-primary" id="modalConfirmBtn">Confirm &amp; Send</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast-stack" id="toastStack"></div>
+
+<script>
+(function () {
+  "use strict";
+
+  const API_BASE = ""; // same-origin backend; adjust if the backend is hosted elsewhere
+
+  // ---------- Compose password gate ----------
+  const composeGate = document.getElementById("composeGate");
+  const composeGateForm = document.getElementById("composeGateForm");
+  const composeGatePassword = document.getElementById("composeGatePassword");
+  const composeGateError = document.getElementById("composeGateError");
+  const appRoot = document.getElementById("appRoot");
+
+  async function checkComposeGate() {
+    try {
+      const res = await fetch(API_BASE + "/api/compose/session");
+      const data = await res.json();
+      if (data.unlocked) {
+        appRoot.classList.remove("hidden");
+      } else {
+        composeGate.classList.remove("hidden");
+        composeGatePassword.focus();
+      }
+    } catch (err) {
+      // Can't reach the backend at all — show the app anyway so checkStatus()
+      // can report "Offline" clearly, rather than a stuck blank screen.
+      appRoot.classList.remove("hidden");
+    }
+  }
+  checkComposeGate();
+
+  composeGateForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    composeGateError.classList.remove("visible");
+    try {
+      const res = await fetch(API_BASE + "/api/compose/verify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ password: composeGatePassword.value }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || "Incorrect password.");
+      }
+      composeGate.classList.add("hidden");
+      appRoot.classList.remove("hidden");
+    } catch (err) {
+      composeGateError.textContent = err.message || "Incorrect password.";
+      composeGateError.classList.add("visible");
+      composeGatePassword.value = "";
+      composeGatePassword.focus();
+    }
+  });
+
+  // Re-lock compose whenever the person leaves this page, so coming back
+  // — whether via the Inbox link or by navigating away entirely — always
+  // asks for the password again rather than remembering the unlock.
+  function lockComposeOnExit() {
+    // keepalive lets this request finish even as the page is unloading.
+    fetch(API_BASE + "/api/compose/lock", { method: "POST", keepalive: true }).catch(() => {});
+  }
+  const inboxLink = document.getElementById("inboxLink");
+  if (inboxLink) inboxLink.addEventListener("click", lockComposeOnExit);
+  window.addEventListener("pagehide", lockComposeOnExit);
+
+  // ---------- State ----------
+  let recipients = [];      // loaded + parsed from CSV (validated)
+  let uploadedFile = null;
+  let campaignStatus = "draft"; // draft | sending | complete
+  let attachments = [];     // [{id, filename, mimeType, size, pending?}]
+  let driveConfig = { configured: false, apiKey: null };
+  let pickerLoaded = false;
+
+  // ---------- Elements ----------
+  const connIndicator = document.getElementById("connIndicator");
+  const connText = document.getElementById("connText");
+
+  const subjectInput = document.getElementById("subjectInput");
+  const messageInput = document.getElementById("messageInput");
+  const charCount = document.getElementById("charCount");
+
+  const insertLinkBtn = document.getElementById("insertLinkBtn");
+  const linkForm = document.getElementById("linkForm");
+  const linkTextInput = document.getElementById("linkTextInput");
+  const linkUrlInput = document.getElementById("linkUrlInput");
+  const linkCancelBtn = document.getElementById("linkCancelBtn");
+  const linkInsertBtn = document.getElementById("linkInsertBtn");
+
+  const quickSendToggleBtn = document.getElementById("quickSendToggleBtn");
+  const quickSendPanel = document.getElementById("quickSendPanel");
+  const quickSendName = document.getElementById("quickSendName");
+  const quickSendEmail = document.getElementById("quickSendEmail");
+  const quickSendBtn = document.getElementById("quickSendBtn");
+  const quickSendCancelBtn = document.getElementById("quickSendCancelBtn");
+
+  const addFilesBtn = document.getElementById("addFilesBtn");
+  const addFromDriveBtn = document.getElementById("addFromDriveBtn");
+  const attachmentInput = document.getElementById("attachmentInput");
+  const attachmentList = document.getElementById("attachmentList");
+
+  const dropzone = document.getElementById("dropzone");
+  const fileInput = document.getElementById("fileInput");
+  const fileChip = document.getElementById("fileChip");
+  const fileName = document.getElementById("fileName");
+  const removeFile = document.getElementById("removeFile");
+  const loadRecipientsBtn = document.getElementById("loadRecipientsBtn");
+
+  const recipientTableSection = document.getElementById("recipientTableSection");
+  const recipientEmptyState = document.getElementById("recipientEmptyState");
+  const recipientBadge = document.getElementById("recipientBadge");
+  const recipientTableBody = document.getElementById("recipientTableBody");
+
+  const previewSubject = document.getElementById("previewSubject");
+  const previewBody = document.getElementById("previewBody");
+
+  const statRecipients = document.getElementById("statRecipients");
+  const statReady = document.getElementById("statReady");
+  const statStatus = document.getElementById("statStatus");
+
+  const sendCampaignBtn = document.getElementById("sendCampaignBtn");
+  const reqSubject = document.getElementById("reqSubject");
+  const reqMessage = document.getElementById("reqMessage");
+  const reqRecipients = document.getElementById("reqRecipients");
+
+  const modalOverlay = document.getElementById("modalOverlay");
+  const modalDesc = document.getElementById("modalDesc");
+  const modalRecipientCount = document.getElementById("modalRecipientCount");
+  const modalSubject = document.getElementById("modalSubject");
+  const modalMessagePreview = document.getElementById("modalMessagePreview");
+  const modalCancelBtn = document.getElementById("modalCancelBtn");
+  const modalConfirmBtn = document.getElementById("modalConfirmBtn");
+
+  const progressSection = document.getElementById("progressSection");
+  const progressCount = document.getElementById("progressCount");
+  const progressBarFill = document.getElementById("progressBarFill");
+  const progressList = document.getElementById("progressList");
+
+  const resultsSection = document.getElementById("resultsSection");
+  const resultTotal = document.getElementById("resultTotal");
+  const resultSent = document.getElementById("resultSent");
+  const resultFailed = document.getElementById("resultFailed");
+  const resultsTableBody = document.getElementById("resultsTableBody");
+  const newCampaignBtn = document.getElementById("newCampaignBtn");
+
+  const sendSection = document.getElementById("sendSection");
+  const toastStack = document.getElementById("toastStack");
+
+  // ---------- Toasts ----------
+  function showToast(message, type) {
+    const toast = document.createElement("div");
+    toast.className = "toast" + (type ? " " + type : "");
+    toast.textContent = message;
+    toastStack.appendChild(toast);
+    setTimeout(() => {
+      toast.style.opacity = "0";
+      toast.style.transition = "opacity 0.2s ease";
+      setTimeout(() => toast.remove(), 200);
+    }, 3800);
+  }
+
+  // ---------- Server status ----------
+  async function checkStatus() {
+    try {
+      const res = await fetch(API_BASE + "/api/status", { method: "GET" });
+      if (!res.ok) throw new Error("bad status");
+      connIndicator.classList.remove("offline");
+      connIndicator.classList.add("online");
+      connText.textContent = "Connected";
+    } catch (err) {
+      connIndicator.classList.remove("online");
+      connIndicator.classList.add("offline");
+      connText.textContent = "Offline";
+    }
+  }
+  checkStatus();
+  setInterval(checkStatus, 15000);
+
+  async function loadDriveConfig() {
+    try {
+      const res = await fetch(API_BASE + "/api/drive/config");
+      const data = await res.json();
+      driveConfig = data;
+      addFromDriveBtn.style.display = data.configured ? "" : "none";
+    } catch (err) {
+      addFromDriveBtn.style.display = "none";
+    }
+  }
+  loadDriveConfig();
+
+  // ---------- Composer ----------
+  function updatePreview() {
+    const subject = subjectInput.value.trim();
+    const message = messageInput.value;
+
+    previewSubject.textContent = subject || "—";
+
+    if (message.trim().length === 0) {
+      previewBody.textContent = "Your message will appear here as you type.";
+      previewBody.classList.add("empty");
+    } else {
+      previewBody.textContent = message;
+      previewBody.classList.remove("empty");
+    }
+
+    charCount.textContent = message.length + " characters";
+    updateSendButtonState();
+  }
+
+  subjectInput.addEventListener("input", updatePreview);
+  messageInput.addEventListener("input", updatePreview);
+
+  // ---------- CSV parsing ----------
+  function parseCSV(text) {
+    const lines = text.split(/\r\n|\n|\r/).filter(l => l.trim().length > 0);
+    if (lines.length === 0) return [];
+
+    // Detect header
+    const first = lines[0].toLowerCase();
+    const hasHeader = first.includes("name") && first.includes("email");
+    const dataLines = hasHeader ? lines.slice(1) : lines;
+
+    const emailRe = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+    return dataLines.map((line, idx) => {
+      const parts = line.split(",").map(p => p.trim().replace(/^"|"$/g, ""));
+      const name = parts[0] || "";
+      const email = parts[1] || "";
+      const valid = !!email && emailRe.test(email);
+      return { id: idx + 1, name: name || "(no name)", email: email, valid: valid };
+    });
+  }
+
+  function renderRecipientTable() {
+    if (recipients.length === 0) {
+      recipientTableSection.classList.add("hidden");
+      recipientEmptyState.classList.remove("hidden");
+      return;
+    }
+    recipientTableSection.classList.remove("hidden");
+    recipientEmptyState.classList.add("hidden");
+
+    const validCount = recipients.filter(r => r.valid).length;
+    recipientBadge.textContent = recipients.length + " recipient" + (recipients.length === 1 ? "" : "s") + " loaded";
+
+    recipientTableBody.innerHTML = recipients.map(r => `
+      <tr class="${r.valid ? "" : "row-invalid"}" data-id="${r.id}">
+        <td>${r.id}</td>
+        <td>${escapeHTML(r.name)}</td>
+        <td>${escapeHTML(r.email)}</td>
+        <td><span class="status-pill ${r.valid ? "ready" : "invalid"}" data-status-for="${r.id}">${r.valid ? "Ready" : "Invalid"}</span></td>
+      </tr>
+    `).join("");
+
+    statRecipients.textContent = String(recipients.length);
+    statReady.textContent = String(validCount);
+    updateSendButtonState();
+  }
+
+  function escapeHTML(str) {
+    const div = document.createElement("div");
+    div.textContent = str;
+    return div.innerHTML;
+  }
+
+  // ---------- Upload flow ----------
+  function handleFileSelected(file) {
+    if (!file) return;
+    if (!file.name.toLowerCase().endsWith(".csv")) {
+      showToast("Please select a .csv file.", "error");
+      return;
+    }
+    uploadedFile = file;
+    fileName.textContent = file.name;
+    fileChip.classList.add("visible");
+    loadRecipientsBtn.disabled = false;
+  }
+
+  dropzone.addEventListener("click", () => fileInput.click());
+  dropzone.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === " ") { e.preventDefault(); fileInput.click(); }
+  });
+
+  fileInput.addEventListener("change", (e) => {
+    handleFileSelected(e.target.files[0]);
+  });
+
+  ["dragenter", "dragover"].forEach(evt => {
+    dropzone.addEventListener(evt, (e) => {
+      e.preventDefault();
+      dropzone.classList.add("dragover");
+    });
+  });
+
+  ["dragleave", "drop"].forEach(evt => {
+    dropzone.addEventListener(evt, (e) => {
+      e.preventDefault();
+      dropzone.classList.remove("dragover");
+    });
+  });
+
+  dropzone.addEventListener("drop", (e) => {
+    const file = e.dataTransfer.files[0];
+    handleFileSelected(file);
+  });
+
+  removeFile.addEventListener("click", (e) => {
+    e.stopPropagation();
+    uploadedFile = null;
+    fileInput.value = "";
+    fileChip.classList.remove("visible");
+    loadRecipientsBtn.disabled = true;
+  });
+
+  loadRecipientsBtn.addEventListener("click", async () => {
+    if (!uploadedFile) return;
+
+    loadRecipientsBtn.disabled = true;
+    loadRecipientsBtn.textContent = "Loading...";
+
+    try {
+      const formData = new FormData();
+      formData.append("file", uploadedFile);
+
+      const res = await fetch(API_BASE + "/api/upload", {
+        method: "POST",
+        body: formData
+      });
+
+      if (!res.ok) throw new Error("Upload failed with status " + res.status);
+
+      const data = await res.json();
+
+      if (data && data.success && Array.isArray(data.recipients)) {
+        recipients = data.recipients.map((r, idx) => ({
+          id: r.id != null ? r.id : idx + 1,
+          name: r.name || "(no name)",
+          email: r.email || "",
+          valid: !!r.email && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(r.email)
+        }));
+        renderRecipientTable();
+        showToast(recipients.length + " recipients loaded successfully.", "success");
+      } else {
+        throw new Error("Unexpected response from server");
+      }
+    } catch (err) {
+      // Fallback: parse the CSV locally so the UI keeps working even if
+      // the backend upload endpoint is unavailable during development.
+      try {
+        const text = await uploadedFile.text();
+        recipients = parseCSV(text);
+        renderRecipientTable();
+        showToast("Backend upload unavailable — parsed CSV locally instead.", "error");
+      } catch (parseErr) {
+        showToast("Could not read the CSV file. Please check its format.", "error");
+      }
+    } finally {
+      loadRecipientsBtn.disabled = false;
+      loadRecipientsBtn.textContent = "Load Recipients";
+    }
+  });
+
+  // ---------- Insert link ----------
+  insertLinkBtn.addEventListener("click", () => {
+    linkForm.classList.remove("hidden");
+    linkTextInput.focus();
+  });
+
+  linkCancelBtn.addEventListener("click", () => {
+    linkForm.classList.add("hidden");
+    linkTextInput.value = "";
+    linkUrlInput.value = "";
+  });
+
+  linkInsertBtn.addEventListener("click", () => {
+    let url = linkUrlInput.value.trim();
+    const text = linkTextInput.value.trim();
+
+    if (!url) {
+      showToast("Add a URL to insert.", "error");
+      return;
+    }
+    if (!/^https?:\/\//i.test(url)) {
+      url = "https://" + url;
+    }
+
+    const insertion = text ? `${text}: ${url}` : url;
+    const start = messageInput.selectionStart ?? messageInput.value.length;
+    const end = messageInput.selectionEnd ?? messageInput.value.length;
+    const before = messageInput.value.slice(0, start);
+    const after = messageInput.value.slice(end);
+    const needsLeadingSpace = before.length > 0 && !/\s$/.test(before);
+
+    messageInput.value = before + (needsLeadingSpace ? " " : "") + insertion + after;
+    messageInput.dispatchEvent(new Event("input"));
+
+    linkForm.classList.add("hidden");
+    linkTextInput.value = "";
+    linkUrlInput.value = "";
+    messageInput.focus();
+  });
+
+  // ---------- Quick send to one person ----------
+  quickSendToggleBtn.addEventListener("click", () => {
+    quickSendPanel.classList.toggle("hidden");
+    if (!quickSendPanel.classList.contains("hidden")) quickSendEmail.focus();
+  });
+
+  quickSendCancelBtn.addEventListener("click", () => {
+    quickSendPanel.classList.add("hidden");
+    quickSendName.value = "";
+    quickSendEmail.value = "";
+  });
+
+  quickSendBtn.addEventListener("click", () => {
+    const subject = subjectInput.value.trim();
+    const message = messageInput.value.trim();
+    const email = quickSendEmail.value.trim();
+    const name = quickSendName.value.trim();
+
+    if (!subject) { showToast("Add a subject before sending.", "error"); return; }
+    if (!message) { showToast("Write a message before sending.", "error"); return; }
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      showToast("Enter a valid email address.", "error");
+      quickSendEmail.focus();
+      return;
+    }
+
+    const singleRecipient = [{ id: 1, name: name || email, email }];
+
+    if (!confirm(`Send this email to ${email}?`)) return;
+
+    quickSendPanel.classList.add("hidden");
+    quickSendName.value = "";
+    quickSendEmail.value = "";
+    sendCampaign(singleRecipient);
+  });
+
+  // ---------- Attachments: rendering ----------
+  function humanFileSize(bytes) {
+    if (bytes < 1024) return bytes + " B";
+    if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + " KB";
+    return (bytes / (1024 * 1024)).toFixed(1) + " MB";
+  }
+
+  function iconForMime(mimeType) {
+    if (!mimeType) return "📄";
+    if (mimeType.startsWith("image/")) return "🖼️";
+    if (mimeType === "application/pdf") return "📕";
+    if (mimeType.includes("spreadsheet") || mimeType.includes("excel")) return "📊";
+    if (mimeType.includes("presentation")) return "📽️";
+    return "📄";
+  }
+
+  function totalAttachmentBytes() {
+    return attachments.reduce((sum, a) => sum + (a.size || 0), 0);
+  }
+
+  function renderAttachments() {
+    if (attachments.length === 0) {
+      attachmentList.innerHTML = "";
+      return;
+    }
+    attachmentList.innerHTML = attachments.map((a) => `
+      <div class="attachment-item ${a.pending ? "uploading" : ""}" data-att-id="${a.id || a.tempId}">
+        <div class="att-info">
+          <span class="att-icon">${iconForMime(a.mimeType)}</span>
+          <span class="att-name">${escapeHTML(a.filename)}</span>
+          <span class="att-size">${a.pending ? "" : humanFileSize(a.size)}</span>
+        </div>
+        ${
+          a.pending
+            ? `<span class="att-status ${a.error ? "error" : ""}">${a.error ? "Failed" : "Uploading..."}</span>`
+            : `<button type="button" class="att-remove" data-remove-id="${a.id}" aria-label="Remove attachment">Remove</button>`
+        }
+      </div>
+    `).join("");
+
+    attachmentList.querySelectorAll("[data-remove-id]").forEach((btn) => {
+      btn.addEventListener("click", () => removeAttachment(btn.getAttribute("data-remove-id")));
+    });
+
+    updateSendButtonState();
+  }
+
+  async function removeAttachment(id) {
+    attachments = attachments.filter((a) => a.id !== id);
+    renderAttachments();
+    // Best-effort server-side cleanup; the attachment also expires on its own.
+    try {
+      await fetch(API_BASE + "/api/attachments/" + id, { method: "DELETE" });
+    } catch (err) {
+      /* non-fatal */
+    }
+  }
+
+  // ---------- Attachments: local file upload ----------
+  addFilesBtn.addEventListener("click", () => attachmentInput.click());
+
+  attachmentInput.addEventListener("change", async (e) => {
+    const files = Array.from(e.target.files || []);
+    attachmentInput.value = "";
+    if (files.length === 0) return;
+
+    const MAX_TOTAL = 20 * 1024 * 1024;
+    const incomingSize = files.reduce((sum, f) => sum + f.size, 0);
+    if (totalAttachmentBytes() + incomingSize > MAX_TOTAL) {
+      showToast("That would exceed the 20MB total attachment limit.", "error");
+      return;
+    }
+
+    const tempEntries = files.map((f) => ({
+      tempId: "temp-" + Math.random().toString(36).slice(2),
+      filename: f.name,
+      mimeType: f.type,
+      size: f.size,
+      pending: true,
+    }));
+    attachments.push(...tempEntries);
+    renderAttachments();
+
+    try {
+      const formData = new FormData();
+      files.forEach((f) => formData.append("files", f));
+
+      const res = await fetch(API_BASE + "/api/attachments/upload", { method: "POST", body: formData });
+      const data = await res.json();
+
+      attachments = attachments.filter((a) => !tempEntries.includes(a));
+
+      if (data && data.success && Array.isArray(data.attachments)) {
+        attachments.push(...data.attachments);
+        showToast(`${data.attachments.length} file${data.attachments.length === 1 ? "" : "s"} attached.`, "success");
+      } else {
+        throw new Error((data && data.error) || "Upload failed");
+      }
+    } catch (err) {
+      attachments = attachments.filter((a) => !tempEntries.includes(a));
+      showToast("Could not attach that file: " + err.message, "error");
+    } finally {
+      renderAttachments();
+      updateSendButtonState();
+    }
+  });
+
+  // ---------- Attachments: Google Drive picker ----------
+  function loadScript(src) {
+    return new Promise((resolve, reject) => {
+      const existing = document.querySelector(`script[src="${src}"]`);
+      if (existing) return resolve();
+      const script = document.createElement("script");
+      script.src = src;
+      script.onload = resolve;
+      script.onerror = () => reject(new Error("Failed to load " + src));
+      document.head.appendChild(script);
+    });
+  }
+
+  async function ensurePickerLoaded() {
+    if (pickerLoaded) return;
+    await loadScript("https://apis.google.com/js/api.js");
+    await new Promise((resolve, reject) => {
+      window.gapi.load("picker", { callback: resolve, onerror: reject });
+    });
+    pickerLoaded = true;
+  }
+
+  addFromDriveBtn.addEventListener("click", async () => {
+    if (!driveConfig.configured) {
+      showToast("Google Drive isn't configured on the server yet. See README.md.", "error");
+      return;
+    }
+
+    addFromDriveBtn.disabled = true;
+    const originalText = addFromDriveBtn.textContent;
+    addFromDriveBtn.textContent = "Loading...";
+
+    try {
+      await ensurePickerLoaded();
+
+      const tokenRes = await fetch(API_BASE + "/api/drive/token");
+      const tokenData = await tokenRes.json();
+      if (!tokenData.success) throw new Error(tokenData.error || "Could not get Drive access");
+
+      const view = new google.picker.DocsView()
+        .setIncludeFolders(true)
+        .setSelectFolderEnabled(false);
+
+      const picker = new google.picker.PickerBuilder()
+        .addView(view)
+        .setOAuthToken(tokenData.accessToken)
+        .setDeveloperKey(driveConfig.apiKey)
+        .setCallback(handlePickerResponse)
+        .build();
+
+      picker.setVisible(true);
+    } catch (err) {
+      showToast("Could not open Google Drive: " + err.message, "error");
+    } finally {
+      addFromDriveBtn.disabled = false;
+      addFromDriveBtn.textContent = originalText;
+    }
+  });
+
+  async function handlePickerResponse(data) {
+    if (data.action !== google.picker.Action.PICKED) return;
+
+    const docs = data.docs || [];
+    const MAX_TOTAL = 20 * 1024 * 1024;
+
+    for (const doc of docs) {
+      const tempId = "temp-" + Math.random().toString(36).slice(2);
+      const tempEntry = {
+        tempId,
+        filename: doc.name,
+        mimeType: doc.mimeType,
+        size: 0,
+        pending: true,
+      };
+      attachments.push(tempEntry);
+      renderAttachments();
+
+      try {
+        const res = await fetch(API_BASE + "/api/drive/attach", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ fileId: doc.id }),
+        });
+        const result = await res.json();
+        attachments = attachments.filter((a) => a !== tempEntry);
+
+        if (!result.success) throw new Error(result.error || "Could not fetch file from Drive");
+
+        if (totalAttachmentBytes() + result.attachment.size > MAX_TOTAL) {
+          showToast(`"${result.attachment.filename}" would exceed the 20MB attachment limit.`, "error");
+          await fetch(API_BASE + "/api/attachments/" + result.attachment.id, { method: "DELETE" });
+        } else {
+          attachments.push(result.attachment);
+          showToast(`"${result.attachment.filename}" attached from Drive.`, "success");
+        }
+      } catch (err) {
+        attachments = attachments.filter((a) => a !== tempEntry);
+        showToast("Drive attachment failed: " + err.message, "error");
+      } finally {
+        renderAttachments();
+        updateSendButtonState();
+      }
+    }
+  }
+
+  // ---------- Send button gating ----------
+  function updateSendButtonState() {
+    const hasSubject = subjectInput.value.trim().length > 0;
+    const hasMessage = messageInput.value.trim().length > 0;
+    const hasRecipients = recipients.filter(r => r.valid).length > 0;
+    const hasPendingAttachment = attachments.some(a => a.pending);
+
+    reqSubject.textContent = (hasSubject ? "✓" : "○") + " Subject added";
+    reqSubject.classList.toggle("met", hasSubject);
+    reqMessage.textContent = (hasMessage ? "✓" : "○") + " Message added";
+    reqMessage.classList.toggle("met", hasMessage);
+    reqRecipients.textContent = (hasRecipients ? "✓" : "○") + " Recipients loaded";
+    reqRecipients.classList.toggle("met", hasRecipients);
+
+    sendCampaignBtn.disabled = !(hasSubject && hasMessage && hasRecipients) || campaignStatus === "sending" || hasPendingAttachment;
+  }
+
+  // ---------- Modal ----------
+  function openModal() {
+    const validRecipients = recipients.filter(r => r.valid);
+    const subject = subjectInput.value.trim();
+    const message = messageInput.value.trim();
+    const readyAttachments = attachments.filter(a => a.id && !a.pending);
+
+    modalDesc.textContent = `You are about to send this email to ${validRecipients.length} recipient${validRecipients.length === 1 ? "" : "s"}.`;
+    modalRecipientCount.textContent = String(validRecipients.length);
+    modalSubject.textContent = subject;
+    modalMessagePreview.textContent = message.length > 160 ? message.slice(0, 160) + "…" : message;
+
+    let attachmentNote = modalOverlay.querySelector("#modalAttachmentNote");
+    if (readyAttachments.length > 0) {
+      if (!attachmentNote) {
+        attachmentNote = document.createElement("div");
+        attachmentNote.id = "modalAttachmentNote";
+        attachmentNote.className = "row";
+        document.getElementById("modalMessagePreview").insertAdjacentElement("beforebegin", attachmentNote);
+      }
+      const names = readyAttachments.map(a => a.filename).join(", ");
+      attachmentNote.innerHTML = `<span class="k">Attachments</span><span class="v">${readyAttachments.length} file${readyAttachments.length === 1 ? "" : "s"} (${escapeHTML(names)})</span>`;
+    } else if (attachmentNote) {
+      attachmentNote.remove();
+    }
+
+    modalOverlay.classList.add("open");
+    modalConfirmBtn.focus();
+  }
+
+  function closeModal() {
+    modalOverlay.classList.remove("open");
+  }
+
+  sendCampaignBtn.addEventListener("click", openModal);
+  modalCancelBtn.addEventListener("click", closeModal);
+  modalOverlay.addEventListener("click", (e) => {
+    if (e.target === modalOverlay) closeModal();
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && modalOverlay.classList.contains("open")) closeModal();
+  });
+
+  // ---------- Sending ----------
+  modalConfirmBtn.addEventListener("click", async () => {
+    closeModal();
+    await sendCampaign();
+  });
+
+  async function sendCampaign(recipientsOverride) {
+    const validRecipients = recipientsOverride || recipients.filter(r => r.valid);
+    const subject = subjectInput.value.trim();
+    const message = messageInput.value;
+    const readyAttachments = attachments.filter(a => a.id && !a.pending);
+
+    campaignStatus = "sending";
+    statStatus.textContent = "Sending";
+    statStatus.className = "value status-sending";
+
+    sendSection.classList.add("hidden");
+    progressSection.classList.remove("hidden");
+    resultsSection.classList.add("hidden");
+
+    progressCount.textContent = `0 / ${validRecipients.length} emails sent`;
+    progressBarFill.style.width = "0%";
+    progressList.innerHTML = validRecipients.map(r => `
+      <div class="progress-row" data-progress-email="${escapeHTML(r.email)}">
+        <span class="email">${escapeHTML(r.email)}</span>
+        <span class="status-pill sending">Sending...</span>
+      </div>
+    `).join("");
+
+    try {
+      const res = await fetch(API_BASE + "/api/send", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          recipients: validRecipients.map(r => ({ id: r.id, name: r.name, email: r.email })),
+          subject: subject,
+          message: message,
+          attachmentIds: readyAttachments.map(a => a.id)
+        })
+      });
+
+      const data = await res.json();
+
+      if (!res.ok || data.success === false) {
+        throw new Error(data.error || ("Send failed with status " + res.status));
+      }
+      if (!data.campaignId) {
+        throw new Error("Unexpected response from server");
+      }
+
+      streamCampaignProgress(data.campaignId);
+    } catch (err) {
+      progressSection.classList.add("hidden");
+      sendSection.classList.remove("hidden");
+      campaignStatus = "draft";
+      statStatus.textContent = "Draft";
+      statStatus.className = "value status-draft";
+      updateSendButtonState();
+      showToast(err.message || "Could not send campaign. Please check the backend connection and try again.", "error");
+    }
+  }
+
+  /**
+   * Opens a live connection to the campaign's progress stream and updates
+   * each recipient's row the moment that send actually completes — no fake
+   * animation, this reflects real Gmail API responses as they arrive.
+   */
+  function streamCampaignProgress(campaignId) {
+    const source = new EventSource(API_BASE + "/api/send/stream/" + campaignId);
+    let sentCount = 0, failedCount = 0;
+
+    source.onmessage = (event) => {
+      const msg = JSON.parse(event.data);
+
+      if (msg.type === "progress") {
+        const row = progressList.querySelector(`[data-progress-email="${cssEscape(msg.entry.email)}"]`);
+        if (row) {
+          const pill = row.querySelector(".status-pill");
+          if (msg.entry.status === "sent") {
+            pill.className = "status-pill sent";
+            pill.textContent = "Sent ✓";
+          } else {
+            pill.className = "status-pill failed";
+            pill.textContent = "Failed ✕" + (msg.entry.error ? ` — ${msg.entry.error}` : "");
+          }
+        }
+        sentCount = msg.sent;
+        failedCount = msg.failed;
+        const done = sentCount + failedCount;
+        progressCount.textContent = `${done} / ${msg.total} emails sent`;
+        progressBarFill.style.width = Math.round((done / msg.total) * 100) + "%";
+      } else if (msg.type === "done") {
+        source.close();
+        showResults(msg);
+      } else if (msg.type === "error") {
+        source.close();
+        progressSection.classList.add("hidden");
+        sendSection.classList.remove("hidden");
+        campaignStatus = "draft";
+        statStatus.textContent = "Draft";
+        statStatus.className = "value status-draft";
+        updateSendButtonState();
+        showToast(msg.error || "Sending failed unexpectedly.", "error");
+      }
+    };
+
+    source.onerror = () => {
+      // Connection dropped before a 'done'/'error' event arrived (e.g. server
+      // restarted). Recipients already marked sent/failed stay as-is.
+      source.close();
+      if (campaignStatus === "sending") {
+        showToast("Lost connection while sending — check the results once the server is back.", "error");
+      }
+    };
+  }
+
+  function cssEscape(str) {
+    return String(str).replace(/["\\]/g, "\\$&");
+  }
+
+  function showResults(data) {
+    progressSection.classList.add("hidden");
+    resultsSection.classList.remove("hidden");
+
+    campaignStatus = "complete";
+    statStatus.textContent = "Complete";
+    statStatus.className = "value status-complete";
+
+    resultTotal.textContent = String(data.total ?? data.results.length);
+    resultSent.textContent = String(data.sent ?? data.results.filter(r => r.status === "sent").length);
+    resultFailed.textContent = String(data.failed ?? data.results.filter(r => r.status !== "sent").length);
+
+    resultsTableBody.innerHTML = data.results.map(r => `
+      <tr>
+        <td>${escapeHTML(r.name || "—")}</td>
+        <td>${escapeHTML(r.email)}</td>
+        <td>
+          <span class="status-pill ${r.status === "sent" ? "sent" : "failed"}">${r.status === "sent" ? "SENT ✓" : "FAILED ✕"}</span>
+          ${r.status !== "sent" && r.error ? `<div class="error-detail">${escapeHTML(r.error)}</div>` : ""}
+        </td>
+      </tr>
+    `).join("");
+
+    const failedCount = data.failed ?? data.results.filter(r => r.status !== "sent").length;
+    if (failedCount === 0) {
+      showToast("Campaign sent successfully to all recipients.", "success");
+    } else {
+      showToast(`Campaign complete with ${failedCount} failure${failedCount === 1 ? "" : "s"}.`, "error");
+    }
+  }
+
+  // ---------- New campaign / reset ----------
+  newCampaignBtn.addEventListener("click", () => {
+    subjectInput.value = "";
+    messageInput.value = "";
+    recipients = [];
+    uploadedFile = null;
+    fileInput.value = "";
+    fileChip.classList.remove("visible");
+    loadRecipientsBtn.disabled = true;
+
+    const idsToClean = attachments.filter(a => a.id).map(a => a.id);
+    attachments = [];
+    renderAttachments();
+    idsToClean.forEach(id => {
+      fetch(API_BASE + "/api/attachments/" + id, { method: "DELETE" }).catch(() => {});
+    });
+
+    campaignStatus = "draft";
+    statStatus.textContent = "Draft";
+    statStatus.className = "value status-draft";
+    statRecipients.textContent = "0";
+    statReady.textContent = "0";
+
+    renderRecipientTable();
+    updatePreview();
+
+    resultsSection.classList.add("hidden");
+    progressSection.classList.add("hidden");
+    sendSection.classList.remove("hidden");
+
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    showToast("Ready for a new campaign.", "success");
+  });
+
+  // ---------- Init ----------
+  renderRecipientTable();
+  updatePreview();
+})();
+</script>
+
+</body>
+</html>

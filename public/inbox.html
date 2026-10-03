@@ -1,0 +1,560 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MailFlow Inbox</title>
+<style>
+  :root {
+    --bg: #F6F7FB;
+    --card: #FFFFFF;
+    --primary: #111827;
+    --primary-hover: #1F2937;
+    --success: #16A34A;
+    --success-bg: #EDFCF2;
+    --error: #DC2626;
+    --error-bg: #FEF2F2;
+    --border: #E5E7EB;
+    --muted: #6B7280;
+    --ring: rgba(17, 24, 39, 0.15);
+    --radius-card: 14px;
+    --radius-sm: 8px;
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; height: 100%;
+    background: var(--bg);
+    color: var(--primary);
+    font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  body { line-height: 1.5; }
+  a { color: inherit; }
+  .hidden { display: none !important; }
+
+  .shell { max-width: 1280px; margin: 0 auto; padding: 0 24px 24px; height: 100vh; display: flex; flex-direction: column; }
+
+  header.top {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 22px 0 18px; border-bottom: 1px solid var(--border); flex-shrink: 0;
+  }
+  .brand-mark { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+  .brand-mark .name { font-size: 20px; font-weight: 700; letter-spacing: -0.02em; }
+  .brand-mark .tagline { font-size: 13px; color: var(--muted); }
+  .header-right { display: flex; align-items: center; gap: 10px; }
+
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    font-family: inherit; font-size: 13.5px; font-weight: 600;
+    border-radius: var(--radius-sm); padding: 9px 16px; cursor: pointer;
+    border: 1px solid var(--border); background: var(--card); color: var(--primary);
+    text-decoration: none; transition: background 0.15s ease;
+  }
+  .btn:hover { background: var(--bg); }
+  .btn-primary { background: var(--primary); color: #fff; border-color: var(--primary); }
+  .btn-primary:hover { background: var(--primary-hover); }
+  .btn-block { width: 100%; }
+
+  .viewer-chip { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
+  .viewer-chip img { width: 24px; height: 24px; border-radius: 50%; }
+
+  /* ---------- Login gate ---------- */
+  .login-gate {
+    max-width: 420px; margin: 80px auto; text-align: center;
+    background: var(--card); border: 1px solid var(--border); border-radius: var(--radius-card);
+    padding: 40px 32px; box-shadow: 0 1px 2px rgba(16,24,40,0.04);
+  }
+  .login-gate .icon { font-size: 36px; margin-bottom: 14px; }
+  .login-gate h2 { font-size: 19px; margin: 0 0 8px; }
+  .login-gate p { font-size: 13.5px; color: var(--muted); margin: 0 0 24px; line-height: 1.6; }
+  #googleSignInBtn { display: flex; justify-content: center; }
+  .login-error {
+    margin-top: 16px; font-size: 13px; color: var(--error); background: var(--error-bg);
+    border-radius: var(--radius-sm); padding: 10px 14px; display: none;
+  }
+  .login-error.visible { display: block; }
+
+  /* ---------- Inbox layout ---------- */
+  .inbox-layout {
+    flex: 1; min-height: 0; display: grid; grid-template-columns: 360px 1fr;
+    gap: 18px; margin-top: 18px;
+  }
+
+  .pane {
+    background: var(--card); border: 1px solid var(--border); border-radius: var(--radius-card);
+    display: flex; flex-direction: column; min-height: 0; overflow: hidden;
+  }
+
+  /* ---------- List pane ---------- */
+  .list-toolbar { padding: 14px 16px; border-bottom: 1px solid var(--border); display: flex; gap: 8px; flex-shrink: 0; }
+  .list-toolbar input {
+    flex: 1; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg);
+    padding: 9px 12px; font-size: 13px; font-family: inherit;
+  }
+  .list-toolbar button { flex-shrink: 0; padding: 9px 12px; }
+
+  .message-list { flex: 1; overflow-y: auto; }
+  .message-row {
+    display: block; width: 100%; text-align: left; background: none; border: none;
+    border-bottom: 1px solid var(--border); padding: 13px 16px; cursor: pointer; font-family: inherit;
+  }
+  .message-row:hover { background: var(--bg); }
+  .message-row.active { background: #EFF3FF; }
+  .message-row .row-top { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 3px; }
+  .message-row .from { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .message-row.unread .from { font-weight: 800; }
+  .message-row .date { font-size: 11.5px; color: var(--muted); flex-shrink: 0; }
+  .message-row .subject { font-size: 13px; margin-bottom: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .message-row.unread .subject { font-weight: 700; }
+  .message-row .snippet { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .unread-dot { width: 7px; height: 7px; border-radius: 50%; background: #2952CC; display: inline-block; margin-right: 5px; }
+
+  .list-footer { padding: 12px 16px; border-top: 1px solid var(--border); flex-shrink: 0; }
+
+  /* ---------- Detail pane ---------- */
+  .detail-empty { flex: 1; display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 13.5px; padding: 20px; text-align: center; }
+  .detail-header { padding: 20px 24px 16px; border-bottom: 1px solid var(--border); flex-shrink: 0; }
+  .detail-subject { font-size: 17px; font-weight: 700; margin: 0 0 10px; letter-spacing: -0.01em; }
+  .detail-meta { font-size: 13px; color: var(--muted); display: flex; flex-direction: column; gap: 3px; }
+  .detail-meta b { color: var(--primary); font-weight: 600; }
+  .detail-body-wrap { flex: 1; overflow-y: auto; padding: 20px 24px; }
+  .detail-body-text { white-space: pre-wrap; word-break: break-word; font-size: 14px; line-height: 1.7; }
+  .detail-body-frame { width: 100%; border: none; min-height: 200px; }
+  .attachments-block { margin-top: 20px; border-top: 1px solid var(--border); padding-top: 16px; }
+  .attachments-block h4 { font-size: 12.5px; text-transform: uppercase; letter-spacing: 0.03em; color: var(--muted); margin: 0 0 10px; }
+  .attachment-chip {
+    display: inline-flex; align-items: center; gap: 8px; border: 1px solid var(--border); border-radius: var(--radius-sm);
+    padding: 8px 12px; margin: 0 8px 8px 0; font-size: 12.5px; text-decoration: none; color: var(--primary); background: var(--bg);
+  }
+  .attachment-chip:hover { background: #EFF3FF; }
+
+  .empty-state { text-align: center; padding: 60px 20px; color: var(--muted); font-size: 14px; }
+  .list-loading { text-align: center; padding: 40px 20px; color: var(--muted); font-size: 13.5px; }
+  .empty-state .icon { font-size: 32px; margin-bottom: 10px; }
+
+  @media (max-width: 860px) {
+    .inbox-layout { grid-template-columns: 1fr; }
+    .pane.list-pane.detail-open { display: none; }
+    .pane.detail-pane { display: none; }
+    .pane.detail-pane.open { display: flex; }
+    .back-to-list { display: inline-flex !important; }
+  }
+  .back-to-list { display: none; margin-bottom: 10px; }
+
+  @media (max-width: 640px) {
+    .shell { padding: 0 16px 16px; }
+    header.top { flex-direction: column; align-items: flex-start; gap: 12px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="shell">
+  <header class="top">
+    <div class="brand-mark">
+      <span class="name">MailFlow Inbox</span>
+      <span class="tagline">Read-only — the real inbox, nothing summarized</span>
+    </div>
+    <div class="header-right" id="headerRight">
+      <a href="/compose" class="btn btn-primary">✍️ Compose</a>
+    </div>
+  </header>
+
+  <!-- Login gate -->
+  <div class="login-gate" id="loginGate">
+    <div class="icon">🔒</div>
+    <h2>Sign in to view the inbox</h2>
+    <p>Sign in with your own Google account. This only proves who you are — it never gives you (or this app) access to send mail, and it's completely separate from the actual Gmail account's password.</p>
+    <div id="googleSignInBtn"></div>
+    <div class="login-error" id="loginError"></div>
+  </div>
+
+  <!-- Main inbox UI (shown once signed in) -->
+  <div class="inbox-layout hidden" id="inboxApp">
+    <div class="pane list-pane" id="listPane">
+      <div class="list-toolbar">
+        <input type="text" id="searchInput" placeholder="Search mail...">
+        <button class="btn" id="searchBtn">🔍</button>
+        <button class="btn" id="refreshBtn" title="Refresh">🔄</button>
+      </div>
+      <div class="message-list" id="messageList"></div>
+      <div class="list-footer">
+        <button class="btn btn-block hidden" id="loadMoreBtn">Load more</button>
+      </div>
+    </div>
+
+    <div class="pane detail-pane" id="detailPane">
+      <div class="detail-empty" id="detailEmpty">Select a message to read it.</div>
+      <div class="hidden" id="detailContent" style="display:flex; flex-direction:column; min-height:0; flex:1;">
+        <div class="detail-header">
+          <button class="btn back-to-list" id="backToListBtn">← Back to list</button>
+          <h2 class="detail-subject" id="detailSubject"></h2>
+          <div class="detail-meta">
+            <div><b>From:</b> <span id="detailFrom"></span></div>
+            <div><b>To:</b> <span id="detailTo"></span></div>
+            <div><b>Date:</b> <span id="detailDate"></span></div>
+          </div>
+        </div>
+        <div class="detail-body-wrap">
+          <div id="detailBodyText" class="detail-body-text hidden"></div>
+          <iframe id="detailBodyFrame" class="detail-body-frame hidden" sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer"></iframe>
+          <div class="attachments-block hidden" id="attachmentsBlock">
+            <h4>Attachments</h4>
+            <div id="attachmentsList"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="empty-state hidden" id="noMessagesState">
+    <div class="icon">📭</div>
+    <div>No mail found.</div>
+  </div>
+</div>
+
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+<script>
+(function () {
+  "use strict";
+
+  const API_BASE = "";
+  let nextPageToken = null;
+  let currentQuery = "";
+  let activeMessageId = null;
+
+  const loginGate = document.getElementById("loginGate");
+  const loginError = document.getElementById("loginError");
+  const inboxApp = document.getElementById("inboxApp");
+  const headerRight = document.getElementById("headerRight");
+  const messageList = document.getElementById("messageList");
+  const listPane = document.getElementById("listPane");
+  const detailPane = document.getElementById("detailPane");
+  const detailEmpty = document.getElementById("detailEmpty");
+  const detailContent = document.getElementById("detailContent");
+  const detailSubject = document.getElementById("detailSubject");
+  const detailFrom = document.getElementById("detailFrom");
+  const detailTo = document.getElementById("detailTo");
+  const detailDate = document.getElementById("detailDate");
+  const detailBodyText = document.getElementById("detailBodyText");
+  const detailBodyFrame = document.getElementById("detailBodyFrame");
+  const attachmentsBlock = document.getElementById("attachmentsBlock");
+  const attachmentsList = document.getElementById("attachmentsList");
+  const searchInput = document.getElementById("searchInput");
+  const searchBtn = document.getElementById("searchBtn");
+  const refreshBtn = document.getElementById("refreshBtn");
+  const loadMoreBtn = document.getElementById("loadMoreBtn");
+  const backToListBtn = document.getElementById("backToListBtn");
+  const noMessagesState = document.getElementById("noMessagesState");
+
+  function escapeHTML(str) {
+    const div = document.createElement("div");
+    div.textContent = str == null ? "" : String(str);
+    return div.innerHTML;
+  }
+
+  function formatDate(dateStr) {
+    if (!dateStr) return "";
+    const d = new Date(dateStr);
+    if (isNaN(d)) return dateStr;
+    const now = new Date();
+    const sameDay = d.toDateString() === now.toDateString();
+    if (sameDay) return d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    return d.toLocaleDateString([], { month: "short", day: "numeric" }) + (d.getFullYear() !== now.getFullYear() ? `, ${d.getFullYear()}` : "");
+  }
+
+  function humanFileSize(bytes) {
+    if (!bytes) return "";
+    const units = ["B", "KB", "MB", "GB"];
+    let i = 0, val = bytes;
+    while (val >= 1024 && i < units.length - 1) { val /= 1024; i++; }
+    return `${val.toFixed(val >= 10 || i === 0 ? 0 : 1)} ${units[i]}`;
+  }
+
+  // ---------- Google Sign-In ----------
+  function waitForGoogleIdentityServices(timeoutMs) {
+    return new Promise((resolve, reject) => {
+      const start = Date.now();
+      (function poll() {
+        if (window.google && window.google.accounts && window.google.accounts.id) {
+          return resolve();
+        }
+        if (Date.now() - start > timeoutMs) {
+          return reject(new Error("timeout"));
+        }
+        setTimeout(poll, 100);
+      })();
+    });
+  }
+
+  async function initLogin() {
+    let config;
+    try {
+      const res = await fetch(API_BASE + "/api/viewer/config");
+      config = await res.json();
+    } catch (err) {
+      loginGate.innerHTML = `<div class="icon">⚠️</div><h2>Could not reach the server</h2><p>Check that the MailFlow backend is running, then reload this page.</p>`;
+      return;
+    }
+
+    if (!config.configured) {
+      loginGate.innerHTML = `
+        <div class="icon">⚙️</div>
+        <h2>Viewer sign-in isn't set up yet</h2>
+        <p>The site owner needs to set GOOGLE_WEB_CLIENT_ID in the server's .env file. See README.md — "Inbox viewer setup".</p>
+      `;
+      return;
+    }
+
+    try {
+      await waitForGoogleIdentityServices(8000);
+    } catch (err) {
+      loginGate.innerHTML = `<div class="icon">⚠️</div><h2>Could not load Google Sign-In</h2><p>This is usually a network or ad-blocker issue on your side, not the server. Please reload the page.</p><button class="btn" onclick="window.location.reload()" style="margin-top:8px;">Reload</button>`;
+      return;
+    }
+
+    window.google.accounts.id.initialize({
+      client_id: config.webClientId,
+      callback: handleCredentialResponse,
+    });
+    window.google.accounts.id.renderButton(
+      document.getElementById("googleSignInBtn"),
+      { theme: "outline", size: "large", text: "signin_with", shape: "pill" }
+    );
+  }
+
+  async function handleCredentialResponse(response) {
+    loginError.classList.remove("visible");
+    try {
+      const res = await fetch(API_BASE + "/api/viewer/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ credential: response.credential }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || "Sign-in failed.");
+      }
+      enterInboxApp(data.viewer);
+    } catch (err) {
+      loginError.textContent = err.message || "Sign-in failed. Please try again.";
+      loginError.classList.add("visible");
+    }
+  }
+
+  async function checkExistingSession() {
+    try {
+      const res = await fetch(API_BASE + "/api/viewer/session");
+      const data = await res.json();
+      if (data.loggedIn) {
+        enterInboxApp(data.viewer);
+      } else {
+        initLogin();
+      }
+    } catch (err) {
+      initLogin();
+    }
+  }
+
+  function enterInboxApp(viewer) {
+    loginGate.classList.add("hidden");
+    inboxApp.classList.remove("hidden");
+
+    const chip = document.createElement("div");
+    chip.className = "viewer-chip";
+    chip.innerHTML = `
+      ${viewer.picture ? `<img src="${escapeHTML(viewer.picture)}" alt="">` : ""}
+      <span>${escapeHTML(viewer.name || viewer.email)}</span>
+    `;
+    const logoutBtn = document.createElement("button");
+    logoutBtn.className = "btn";
+    logoutBtn.textContent = "Sign out";
+    logoutBtn.addEventListener("click", async () => {
+      await fetch(API_BASE + "/api/viewer/logout", { method: "POST" });
+      window.location.reload();
+    });
+
+    headerRight.insertBefore(logoutBtn, headerRight.firstChild);
+    headerRight.insertBefore(chip, headerRight.firstChild);
+
+    if (viewer.isAdmin) {
+      const adminLink = document.createElement("a");
+      adminLink.href = "/admin";
+      adminLink.className = "btn";
+      adminLink.textContent = "⚙️ Admin";
+      headerRight.insertBefore(adminLink, headerRight.firstChild);
+    }
+
+    loadMessages();
+  }
+
+  // ---------- Message list ----------
+  async function loadMessages(append) {
+    if (append) {
+      loadMoreBtn.disabled = true;
+      loadMoreBtn.textContent = "Loading…";
+    } else {
+      messageList.innerHTML = `<div class="list-loading">Loading messages…</div>`;
+    }
+    try {
+      const params = new URLSearchParams();
+      if (currentQuery) params.set("q", currentQuery);
+      if (append && nextPageToken) params.set("pageToken", nextPageToken);
+
+      const res = await fetch(API_BASE + "/api/inbox/messages?" + params.toString());
+      if (res.status === 401) { window.location.reload(); return; }
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.error || "Could not load messages.");
+
+      nextPageToken = data.nextPageToken;
+      loadMoreBtn.classList.toggle("hidden", !nextPageToken);
+
+      if (!append) messageList.innerHTML = "";
+      noMessagesState.classList.toggle("hidden", !(data.messages.length === 0 && !append));
+
+      data.messages.forEach((m) => {
+        const row = document.createElement("button");
+        row.className = "message-row" + (m.unread ? " unread" : "");
+        row.dataset.id = m.id;
+        row.innerHTML = `
+          <div class="row-top">
+            <span class="from">${m.unread ? '<span class="unread-dot"></span>' : ""}${escapeHTML(fromName(m.from))}</span>
+            <span class="date">${escapeHTML(formatDate(m.date))}</span>
+          </div>
+          <div class="subject">${escapeHTML(m.subject)}${m.hasAttachments ? " 📎" : ""}</div>
+          <div class="snippet">${escapeHTML(m.snippet)}</div>
+        `;
+        row.addEventListener("click", () => openMessage(m.id, row));
+        messageList.appendChild(row);
+      });
+    } catch (err) {
+      messageList.innerHTML = `<div class="empty-state"><div class="icon">⚠️</div><div>${escapeHTML(err.message)}</div></div>`;
+    } finally {
+      loadMoreBtn.disabled = false;
+      loadMoreBtn.textContent = "Load more";
+    }
+  }
+
+  function fromName(fromHeader) {
+    if (!fromHeader) return "(unknown sender)";
+    const match = fromHeader.match(/^"?([^"<]+)"?\s*<.+>$/);
+    return match ? match[1].trim() : fromHeader;
+  }
+
+  // ---------- Message detail ----------
+  async function openMessage(id, rowEl) {
+    activeMessageId = id;
+    document.querySelectorAll(".message-row.active").forEach((r) => r.classList.remove("active"));
+    if (rowEl) {
+      rowEl.classList.add("active");
+      rowEl.classList.remove("unread");
+    }
+
+    detailPane.classList.add("open");
+    listPane.classList.add("detail-open");
+
+    detailEmpty.classList.add("hidden");
+    detailContent.classList.remove("hidden");
+    detailSubject.textContent = "Loading…";
+    detailFrom.textContent = "";
+    detailTo.textContent = "";
+    detailDate.textContent = "";
+    detailBodyText.classList.add("hidden");
+    detailBodyFrame.classList.add("hidden");
+    attachmentsBlock.classList.add("hidden");
+
+    try {
+      const res = await fetch(API_BASE + "/api/inbox/messages/" + encodeURIComponent(id));
+      if (res.status === 401) { window.location.reload(); return; }
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.error || "Could not load this message.");
+
+      const m = data.message;
+      detailSubject.textContent = m.subject;
+      detailFrom.textContent = m.from;
+      detailTo.textContent = m.to;
+      detailDate.textContent = m.date;
+
+      if (m.html) {
+        detailBodyFrame.classList.remove("hidden");
+        detailBodyFrame.srcdoc = wrapHtmlForFrame(m.html);
+        detailBodyFrame.onload = () => {
+          const resize = () => {
+            try {
+              const doc = detailBodyFrame.contentWindow.document;
+              detailBodyFrame.style.height = doc.body.scrollHeight + 24 + "px";
+            } catch (e) { /* cross-origin quirk in some browsers — leave current height */ }
+          };
+          resize();
+          // Images inside the email load asynchronously; the initial
+          // scrollHeight is often too short until they arrive, which is
+          // what made content look cut off / squeezed into a small box.
+          try {
+            const imgs = detailBodyFrame.contentWindow.document.querySelectorAll("img");
+            imgs.forEach((img) => {
+              if (!img.complete) img.addEventListener("load", resize);
+            });
+          } catch (e) { /* ignore */ }
+          setTimeout(resize, 400);
+          setTimeout(resize, 1200);
+        };
+      } else {
+        detailBodyText.classList.remove("hidden");
+        detailBodyText.textContent = m.text || "(this message has no readable body)";
+      }
+
+      if (m.attachments && m.attachments.length > 0) {
+        attachmentsBlock.classList.remove("hidden");
+        attachmentsList.innerHTML = m.attachments.map((a) => `
+          <a class="attachment-chip" href="/api/inbox/messages/${encodeURIComponent(id)}/attachments/${encodeURIComponent(a.attachmentId)}" download="${escapeHTML(a.filename)}">
+            📎 ${escapeHTML(a.filename)} <span style="color:var(--muted);">(${humanFileSize(a.size)})</span>
+          </a>
+        `).join("");
+      }
+    } catch (err) {
+      detailSubject.textContent = "Could not load message";
+      detailBodyText.classList.remove("hidden");
+      detailBodyText.textContent = err.message;
+    }
+  }
+
+  function wrapHtmlForFrame(html) {
+    return `<!DOCTYPE html><html><head><meta charset="UTF-8"><base target="_blank"><style>
+      html, body { margin: 0; padding: 0; width: 100%; max-width: 100%; overflow-x: hidden; }
+      * { box-sizing: border-box; }
+      body { font-family: -apple-system, sans-serif; font-size: 14px; line-height: 1.6; padding: 16px; color: #111827; word-break: break-word; }
+      table { width: 100% !important; max-width: 100% !important; }
+      td, th { max-width: 100%; word-break: break-word; }
+      img { max-width: 100% !important; height: auto !important; }
+      a { color: #2952CC; }
+    </style></head><body>${html}</body></html>`;
+  }
+
+  backToListBtn.addEventListener("click", () => {
+    detailPane.classList.remove("open");
+    listPane.classList.remove("detail-open");
+  });
+
+  searchBtn.addEventListener("click", () => {
+    currentQuery = searchInput.value.trim();
+    nextPageToken = null;
+    loadMessages(false);
+  });
+  searchInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") searchBtn.click();
+  });
+
+  refreshBtn.addEventListener("click", () => {
+    nextPageToken = null;
+    loadMessages(false);
+  });
+
+  loadMoreBtn.addEventListener("click", () => loadMessages(true));
+
+  checkExistingSession();
+})();
+</script>
+
+</body>
+</html>

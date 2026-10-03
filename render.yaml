@@ -1,0 +1,39 @@
+# Render Blueprint. Deploy: push this repo to GitHub, then in Render choose
+# New -> Blueprint and select it. Render will prompt you for the "sync: false"
+# values below during setup.
+#
+# Persistence: this uses Redis (REDIS_URL), not a Render disk, so the free
+# plan works fine. Get a free Redis database from https://upstash.com and
+# paste its "Redis URL" (not the REST API URL) as REDIS_URL below. Without
+# it, logins and admin changes are wiped on every restart/redeploy.
+services:
+  - type: web
+    name: mailflow
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /healthz
+    envVars:
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: REDIS_URL
+        sync: false
+      - key: GMAIL_CLIENT_ID
+        sync: false
+      - key: GMAIL_CLIENT_SECRET
+        sync: false
+      - key: GMAIL_REFRESH_TOKEN
+        sync: false
+      - key: GMAIL_SENDER_EMAIL
+        sync: false
+      - key: GMAIL_SENDER_NAME
+        sync: false
+      - key: GOOGLE_WEB_CLIENT_ID
+        sync: false
+      - key: GOOGLE_API_KEY
+        sync: false
+      - key: ADMIN_EMAILS
+        sync: false
+      - key: COMPOSE_PASSWORD
+        sync: false

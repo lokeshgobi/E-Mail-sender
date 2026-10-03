@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MailFlow Admin</title>
+<style>
+  :root {
+    --bg: #F6F7FB;
+    --card: #FFFFFF;
+    --primary: #111827;
+    --primary-hover: #1F2937;
+    --success: #16A34A;
+    --success-bg: #EDFCF2;
+    --error: #DC2626;
+    --error-bg: #FEF2F2;
+    --border: #E5E7EB;
+    --muted: #6B7280;
+    --ring: rgba(17, 24, 39, 0.15);
+    --radius-card: 14px;
+    --radius-sm: 8px;
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    background: var(--bg);
+    color: var(--primary);
+    font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  body { line-height: 1.5; }
+  a { color: inherit; }
+  .hidden { display: none !important; }
+
+  .app { max-width: 880px; margin: 0 auto; padding: 0 24px 80px; }
+
+  header.top {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 22px 0 18px; border-bottom: 1px solid var(--border); margin-bottom: 28px;
+  }
+  .brand-mark { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+  .brand-mark .name { font-size: 20px; font-weight: 700; letter-spacing: -0.02em; }
+  .brand-mark .tagline { font-size: 13px; color: var(--muted); }
+
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    font-family: inherit; font-size: 13.5px; font-weight: 600;
+    border-radius: var(--radius-sm); padding: 9px 16px; cursor: pointer;
+    border: 1px solid var(--border); background: var(--card); color: var(--primary);
+    text-decoration: none; transition: background 0.15s ease;
+  }
+  .btn:hover { background: var(--bg); }
+  .btn-primary { background: var(--primary); color: #fff; border-color: var(--primary); }
+  .btn-primary:hover { background: var(--primary-hover); }
+  .btn-danger { color: var(--error); }
+  .btn-danger:hover { background: var(--error-bg); }
+  .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+  .card {
+    background: var(--card); border: 1px solid var(--border); border-radius: var(--radius-card);
+    padding: 24px; margin-bottom: 20px; box-shadow: 0 1px 2px rgba(16,24,40,0.04);
+  }
+  .card h2 { font-size: 16px; font-weight: 700; margin: 0 0 4px; }
+  .card .card-sub { font-size: 13px; color: var(--muted); margin: 0 0 18px; }
+
+  input[type="text"], input[type="email"], input[type="password"] {
+    border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg);
+    padding: 10px 14px; font-size: 14px; font-family: inherit; width: 100%;
+  }
+  input:focus { outline: none; border-color: var(--primary); background: var(--card); box-shadow: 0 0 0 3px var(--ring); }
+
+  .inline-form { display: flex; gap: 10px; margin-bottom: 18px; }
+  .inline-form input { flex: 1; }
+  .inline-form button { flex-shrink: 0; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+  thead th { text-align: left; font-weight: 600; color: var(--muted); font-size: 12px; padding: 8px 10px; border-bottom: 1px solid var(--border); }
+  tbody td { padding: 10px 10px; border-bottom: 1px solid var(--border); }
+  tbody tr:last-child td { border-bottom: none; }
+  .badge { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; background: var(--bg); border: 1px solid var(--border); border-radius: 999px; padding: 2px 8px; color: var(--muted); }
+  .badge.admin { background: #EFF3FF; color: #2952CC; border-color: #D6E0FF; }
+
+  .empty-row td { text-align: center; color: var(--muted); padding: 24px 10px; }
+
+  .msg { font-size: 13px; padding: 10px 14px; border-radius: var(--radius-sm); margin-bottom: 14px; display: none; }
+  .msg.error { display: block; background: var(--error-bg); color: var(--error); }
+  .msg.success { display: block; background: var(--success-bg); color: var(--success); }
+
+  .status-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--success); display: inline-block; margin-right: 6px; }
+
+  .activity-row { display: flex; justify-content: space-between; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--border); font-size: 13px; }
+  .activity-row:last-child { border-bottom: none; }
+  .activity-row .who { font-weight: 600; }
+  .activity-row .when { color: var(--muted); font-size: 12px; white-space: nowrap; }
+
+  .denied {
+    max-width: 420px; margin: 100px auto; text-align: center;
+    background: var(--card); border: 1px solid var(--border); border-radius: var(--radius-card);
+    padding: 40px 32px;
+  }
+  .denied .icon { font-size: 34px; margin-bottom: 12px; }
+
+  @media (max-width: 640px) {
+    .app { padding: 0 16px 60px; }
+    header.top { flex-direction: column; align-items: flex-start; gap: 12px; }
+    .inline-form { flex-direction: column; }
+  }
+</style>
+</head>
+<body>
+
+<div id="deniedScreen" class="denied hidden">
+  <div class="icon">🔒</div>
+  <h2 id="deniedTitle">Admin access required</h2>
+  <p id="deniedText" style="font-size:13.5px; color:var(--muted); margin-bottom:22px;"></p>
+  <a href="/inbox" class="btn btn-primary">← Back to Inbox</a>
+</div>
+
+<div class="app hidden" id="adminApp">
+  <header class="top">
+    <div class="brand-mark">
+      <span class="name">MailFlow Admin</span>
+      <span class="tagline">Manage access and see what's happening</span>
+    </div>
+    <a href="/inbox" class="btn">← Inbox</a>
+  </header>
+
+  <div class="card">
+    <h2>Active now</h2>
+    <p class="card-sub">Viewers seen in the last 5 minutes.</p>
+    <div id="activeUsersList"></div>
+  </div>
+
+  <div class="card">
+    <h2>Authorized viewers</h2>
+    <p class="card-sub">Who can sign in with Google and view the inbox. Changes apply immediately — no restart needed.</p>
+
+    <div class="msg" id="viewerMsg"></div>
+
+    <form class="inline-form" id="addViewerForm">
+      <input type="email" id="newViewerEmail" placeholder="teammate@gmail.com" required>
+      <button type="submit" class="btn btn-primary">Add viewer</button>
+    </form>
+
+    <table>
+      <thead><tr><th>Email</th><th>Role</th><th>Added</th><th></th></tr></thead>
+      <tbody id="viewerTableBody"></tbody>
+    </table>
+  </div>
+
+  <div class="card">
+    <h2>Compose password</h2>
+    <p class="card-sub">Required to draft and send campaigns, independent of viewer sign-in above.</p>
+
+    <div class="msg" id="passwordMsg"></div>
+
+    <form id="passwordForm">
+      <div style="margin-bottom:12px;">
+        <input type="password" id="newComposePassword" placeholder="New compose password" required minlength="4">
+      </div>
+      <div style="margin-bottom:14px;">
+        <input type="password" id="confirmComposePassword" placeholder="Confirm new password" required minlength="4">
+      </div>
+      <button type="submit" class="btn btn-primary">Update password</button>
+    </form>
+  </div>
+
+  <div class="card">
+    <h2>Recent activity</h2>
+    <p class="card-sub">Sign-ins and sent campaigns, most recent first.</p>
+    <div id="activityFeed"></div>
+  </div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  const API_BASE = "";
+
+  const deniedScreen = document.getElementById("deniedScreen");
+  const deniedTitle = document.getElementById("deniedTitle");
+  const deniedText = document.getElementById("deniedText");
+  const adminApp = document.getElementById("adminApp");
+
+  const activeUsersList = document.getElementById("activeUsersList");
+  const activityFeed = document.getElementById("activityFeed");
+
+  const viewerMsg = document.getElementById("viewerMsg");
+  const addViewerForm = document.getElementById("addViewerForm");
+  const newViewerEmail = document.getElementById("newViewerEmail");
+  const viewerTableBody = document.getElementById("viewerTableBody");
+
+  const passwordMsg = document.getElementById("passwordMsg");
+  const passwordForm = document.getElementById("passwordForm");
+  const newComposePassword = document.getElementById("newComposePassword");
+  const confirmComposePassword = document.getElementById("confirmComposePassword");
+
+  function escapeHTML(str) {
+    const div = document.createElement("div");
+    div.textContent = str == null ? "" : String(str);
+    return div.innerHTML;
+  }
+
+  function timeAgo(iso) {
+    if (!iso) return "";
+    const d = new Date(iso);
+    if (isNaN(d)) return "";
+    const mins = Math.floor((Date.now() - d.getTime()) / 60000);
+    if (mins < 1) return "just now";
+    if (mins < 60) return `${mins}m ago`;
+    const hrs = Math.floor(mins / 60);
+    if (hrs < 24) return `${hrs}h ago`;
+    return `${Math.floor(hrs / 24)}d ago`;
+  }
+
+  function showMsg(el, text, type) {
+    el.textContent = text;
+    el.className = "msg " + type;
+  }
+
+  async function init() {
+    try {
+      const sessionRes = await fetch(API_BASE + "/api/viewer/session");
+      const sessionData = await sessionRes.json();
+
+      if (!sessionData.loggedIn) {
+        deniedTitle.textContent = "Please sign in first";
+        deniedText.textContent = "Sign in on the Inbox page, then come back here.";
+        deniedScreen.classList.remove("hidden");
+        return;
+      }
+
+      const adminRes = await fetch(API_BASE + "/api/admin/session");
+      const adminData = await adminRes.json();
+
+      if (!adminData.isAdmin) {
+        deniedTitle.textContent = "Admin access required";
+        deniedText.textContent = `Signed in as ${sessionData.viewer.email}, which isn't an admin account.`;
+        deniedScreen.classList.remove("hidden");
+        return;
+      }
+
+      adminApp.classList.remove("hidden");
+      loadViewers();
+      loadActivity();
+      setInterval(loadActivity, 20000);
+    } catch (err) {
+      deniedTitle.textContent = "Could not reach the server";
+      deniedText.textContent = "Check that the MailFlow backend is running.";
+      deniedScreen.classList.remove("hidden");
+    }
+  }
+
+  async function loadViewers() {
+    try {
+      const res = await fetch(API_BASE + "/api/admin/viewers");
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.error || "Could not load viewers.");
+      renderViewers(data.viewers, data.adminEmails);
+    } catch (err) {
+      showMsg(viewerMsg, err.message, "error");
+    }
+  }
+
+  function renderViewers(viewers, adminEmails) {
+    const adminRows = adminEmails.map((email) => ({ email, isAdmin: true, addedAt: null }));
+    const viewerRows = viewers.map((v) => ({ email: v.email, isAdmin: false, addedAt: v.addedAt }));
+    const all = [...adminRows, ...viewerRows];
+
+    if (all.length === 0) {
+      viewerTableBody.innerHTML = `<tr class="empty-row"><td colspan="4">No one is authorized yet.</td></tr>`;
+      return;
+    }
+
+    viewerTableBody.innerHTML = all.map((row) => `
+      <tr>
+        <td>${escapeHTML(row.email)}</td>
+        <td><span class="badge ${row.isAdmin ? "admin" : ""}">${row.isAdmin ? "Admin" : "Viewer"}</span></td>
+        <td>${row.addedAt ? escapeHTML(timeAgo(row.addedAt)) : "—"}</td>
+        <td>${row.isAdmin ? "" : `<button class="btn btn-danger" data-remove="${escapeHTML(row.email)}">Remove</button>`}</td>
+      </tr>
+    `).join("");
+
+    viewerTableBody.querySelectorAll("[data-remove]").forEach((btn) => {
+      btn.addEventListener("click", () => removeViewer(btn.getAttribute("data-remove")));
+    });
+  }
+
+  addViewerForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    viewerMsg.className = "msg";
+    const email = newViewerEmail.value.trim();
+    try {
+      const res = await fetch(API_BASE + "/api/admin/viewers", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.error || "Could not add viewer.");
+      newViewerEmail.value = "";
+      showMsg(viewerMsg, `${email} can now sign in and view the inbox.`, "success");
+      loadViewers();
+    } catch (err) {
+      showMsg(viewerMsg, err.message, "error");
+    }
+  });
+
+  async function removeViewer(email) {
+    if (!confirm(`Remove access for ${email}?`)) return;
+    try {
+      const res = await fetch(API_BASE + "/api/admin/viewers/" + encodeURIComponent(email), { method: "DELETE" });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error("Could not remove viewer.");
+      showMsg(viewerMsg, `${email} no longer has access.`, "success");
+      loadViewers();
+    } catch (err) {
+      showMsg(viewerMsg, err.message, "error");
+    }
+  }
+
+  passwordForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    passwordMsg.className = "msg";
+    const pw1 = newComposePassword.value;
+    const pw2 = confirmComposePassword.value;
+
+    if (pw1 !== pw2) {
+      showMsg(passwordMsg, "Passwords don't match.", "error");
+      return;
+    }
+
+    try {
+      const res = await fetch(API_BASE + "/api/admin/compose-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ newPassword: pw1 }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.error || "Could not update password.");
+      passwordForm.reset();
+      showMsg(passwordMsg, "Compose password updated. Anyone currently unlocked stays unlocked until they leave Compose; everyone else needs the new password.", "success");
+    } catch (err) {
+      showMsg(passwordMsg, err.message, "error");
+    }
+  });
+
+  async function loadActivity() {
+    try {
+      const res = await fetch(API_BASE + "/api/admin/activity");
+      const data = await res.json();
+      if (!res.ok || !data.success) return;
+
+      activeUsersList.innerHTML = data.activeUsers.length === 0
+        ? `<div style="color:var(--muted); font-size:13px;">Nobody active right now.</div>`
+        : data.activeUsers.map((u) => `
+            <div style="display:flex; align-items:center; margin-bottom:6px; font-size:13.5px;">
+              <span class="status-dot"></span>${escapeHTML(u.email)}
+              <span style="color:var(--muted); margin-left:8px; font-size:12px;">since ${escapeHTML(timeAgo(u.lastSeenAt))}</span>
+            </div>
+          `).join("");
+
+      activityFeed.innerHTML = data.recentActivity.length === 0
+        ? `<div style="color:var(--muted); font-size:13px;">No activity yet.</div>`
+        : data.recentActivity.map((a) => `
+            <div class="activity-row">
+              <span><span class="who">${escapeHTML(a.email)}</span> ${describeAction(a)}</span>
+              <span class="when">${escapeHTML(timeAgo(a.at))}</span>
+            </div>
+          `).join("");
+    } catch (err) {
+      // silent — dashboard just won't refresh this cycle
+    }
+  }
+
+  function describeAction(a) {
+    if (a.action === "signed_in") return "signed in";
+    if (a.action === "sent_campaign") {
+      const d = a.detail || {};
+      return `sent a campaign to ${d.recipients || "?"} recipient${d.recipients === 1 ? "" : "s"}${d.subject ? ` — "${escapeHTML(d.subject)}"` : ""}`;
+    }
+    return escapeHTML(a.action);
+  }
+
+  init();
+})();
+</script>
+
+</body>
+</html>
