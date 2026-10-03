@@ -68,7 +68,10 @@ app.use(express.json({ limit: "2mb" }));
 let sessionStore;
 const redisForSessions = getRedisClient();
 if (redisForSessions) {
-  const { RedisStore } = require("connect-redis");
+  // connect-redis's CommonJS build only exposes a default export (no named
+  // `RedisStore`), so grab whichever shape is actually present.
+  const connectRedisModule = require("connect-redis");
+  const RedisStore = connectRedisModule.RedisStore || connectRedisModule.default || connectRedisModule;
   sessionStore = new RedisStore({ client: redisForSessions, prefix: "mailflow:sess:" });
   console.log("Sessions: using Redis (persistent, safe for multiple instances).");
 } else {
