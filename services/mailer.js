@@ -1,5 +1,7 @@
 const nodemailer = require("nodemailer");
+const MailComposer = require("nodemailer/lib/mail-composer");
 const { linkifyToHtml } = require("./linkify");
+const inbox = require("./inbox");
 
 /**
  * Sends mail over plain SMTP (not the Gmail API), for mailboxes that aren't
@@ -114,7 +116,7 @@ async function sendOne({ toEmail, toName, subject, message, attachments }) {
       const mailer = getTransporter();
       const fromName = process.env.MAIL_SENDER_NAME;
 
-      await mailer.sendMail({
+      const mailOptions = {
         from: fromName ? { name: fromName, address: process.env.SMTP_USER } : process.env.SMTP_USER,
         to: toName ? { name: toName, address: toEmail } : toEmail,
         subject,
@@ -125,6 +127,28 @@ async function sendOne({ toEmail, toName, subject, message, attachments }) {
           content: att.buffer,
           contentType: att.mimeType || "application/octet-stream",
         })),
+      };
+
+      // Build the exact raw message once, so what actually gets sent and
+      // the copy saved to the Sent folder are byte-for-byte identical.
+      const raw = await new Promise((resolve, reject) => {
+        new MailComposer(mailOptions).compile().build((err, message) => {
+          if (err) reject(err);
+          else resolve(message);
+        });
+      });
+
+      await mailer.sendMail({
+        envelope: { from: process.env.SMTP_USER, to: toEmail },
+        raw,
+      });
+
+      // Plain SMTP never touches the mailbox itself — only a webmail or
+      // desktop client's own "save to Sent" step does that. Do it
+      // ourselves over IMAP, the same way those clients do, right after a
+      // successful send. Best-effort: never fails the actual send.
+      inbox.appendToSent(raw).catch((err) => {
+        console.error("Could not save a copy to the Sent folder:", err.message);
       });
 
       return { status: "sent" };

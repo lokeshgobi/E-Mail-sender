@@ -232,4 +232,56 @@ async function markAsRead(messageId) {
   });
 }
 
-module.exports = { isConfigured, verifyConnection, listMessages, getMessage, getAttachment, markAsRead };
+/**
+ * Finds the account's real "Sent" folder path — providers name it
+ * differently ("Sent", "INBOX.Sent", "Sent Items", a localized name, etc).
+ * Prefers the server's own SPECIAL-USE flag (\Sent) when it advertises
+ * one, which is the reliable way to find it regardless of naming; falls
+ * back to a few common names, then just "Sent" as a last resort.
+ */
+let sentFolderPath = null;
+async function getSentFolderPath(client) {
+  if (sentFolderPath) return sentFolderPath;
+  try {
+    const mailboxes = await client.list();
+    const bySpecialUse = mailboxes.find((mb) => mb.specialUse === "\\Sent");
+    if (bySpecialUse) {
+      sentFolderPath = bySpecialUse.path;
+      return sentFolderPath;
+    }
+    const byName = mailboxes.find((mb) => /^(sent|sent items|sent messages|inbox\.sent)$/i.test(mb.name));
+    if (byName) {
+      sentFolderPath = byName.path;
+      return sentFolderPath;
+    }
+  } catch (err) {
+    // fall through to the default guess below
+  }
+  sentFolderPath = "Sent";
+  return sentFolderPath;
+}
+
+/**
+ * Saves a copy of an already-sent message into the account's Sent folder.
+ * Plain SMTP sending (services/mailer.js) never touches the mailbox at
+ * all — only a webmail/desktop client's own "save to Sent" step does that
+ * normally — so this does it explicitly, the same way those clients do,
+ * right after a successful send.
+ */
+async function appendToSent(rawMessage) {
+  if (!isConfigured()) return; // no IMAP configured — nothing to save a copy into
+  return withClient(async (client) => {
+    const path = await getSentFolderPath(client);
+    await client.append(path, rawMessage, ["\\Seen"]);
+  });
+}
+
+module.exports = {
+  isConfigured,
+  verifyConnection,
+  listMessages,
+  getMessage,
+  getAttachment,
+  markAsRead,
+  appendToSent,
+};
