@@ -28,6 +28,15 @@ function getTransporter() {
       user: process.env.SMTP_USER,
       pass: process.env.SMTP_PASS,
     },
+    // Without pooling, nodemailer opens a brand-new TCP+TLS+login round
+    // trip for every single email — the dominant cost of a "slow" send.
+    // Pooling keeps a small set of SMTP connections open and reuses them
+    // across an entire campaign (and across campaigns), matching the
+    // concurrency ceiling below so this doesn't open more connections
+    // than sends are actually allowed to run at once.
+    pool: true,
+    maxConnections: Number(process.env.SEND_CONCURRENCY || 3),
+    maxMessages: Infinity,
   });
   return transporter;
 }

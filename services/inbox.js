@@ -19,8 +19,15 @@ function isConfigured() {
   return Boolean(process.env.IMAP_HOST && process.env.IMAP_PORT && getImapUser() && getImapPass());
 }
 
-/** Opens a fresh IMAP connection for one operation, always logging out after. */
-async function withClient(fn) {
+/**
+ * A single IMAP connection, kept open and reused across requests instead
+ * of reconnecting (TCP + TLS handshake + login) on every single list/open
+ * call — that reconnect cost was the main reason the inbox felt slow.
+ * Reconnects automatically if the connection drops or errors out.
+ */
+let clientPromise = null;
+
+function connectNewClient() {
   const port = Number(process.env.IMAP_PORT);
   const client = new ImapFlow({
     host: process.env.IMAP_HOST,
@@ -29,12 +36,33 @@ async function withClient(fn) {
     auth: { user: getImapUser(), pass: getImapPass() },
     logger: false,
   });
-  await client.connect();
-  try {
-    return await fn(client);
-  } finally {
-    await client.logout().catch(() => {});
+  client.on("error", () => {
+    clientPromise = null;
+  });
+  client.on("close", () => {
+    clientPromise = null;
+  });
+  return client.connect().then(() => client);
+}
+
+async function getClient() {
+  if (clientPromise) {
+    try {
+      const client = await clientPromise;
+      if (client.usable) return client;
+    } catch (err) {
+      // fall through and reconnect below
+    }
+    clientPromise = null;
   }
+  clientPromise = connectNewClient();
+  return clientPromise;
+}
+
+/** Runs one operation against the shared connection (reconnecting if needed). */
+async function withClient(fn) {
+  const client = await getClient();
+  return fn(client);
 }
 
 /** Live check (used by /api/status) — actually logs in, not just an env check. */
