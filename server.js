@@ -117,24 +117,34 @@ app.get("/compose", (req, res) => {
 });
 
 // ---------------------------------------------------------------------------
-// GET /api/status
+// GET /api/status — lightweight "is the server up" ping. The Compose page
+// polls this every 15s for its Online/Offline indicator, so it must answer
+// instantly and never touch the mail server (see /api/status/mail below
+// for that) — otherwise a slow or unreachable SMTP/IMAP host would make
+// this poll hang and re-attempt a live login every 15 seconds forever.
 // ---------------------------------------------------------------------------
-app.get("/api/status", async (req, res) => {
+app.get("/api/status", (req, res) => {
+  res.json({
+    status: "ok",
+    sendingConfigured: mailer.isConfigured(),
+    inboxConfigured: inbox.isConfigured(),
+    driveConfigured: drive.isConfigured(),
+    time: new Date().toISOString(),
+  });
+});
+
+// ---------------------------------------------------------------------------
+// GET /api/status/mail — on-demand live login check against the real SMTP
+// and IMAP servers. Not polled automatically; hit this directly (in the
+// browser or with curl) when you want to confirm credentials/host/port are
+// actually correct.
+// ---------------------------------------------------------------------------
+app.get("/api/status/mail", async (req, res) => {
   const [sendingAccount, inboxAccount] = await Promise.all([
     mailer.isConfigured() ? mailer.verifyConnection() : { ok: false, error: "SMTP is not configured." },
     inbox.isConfigured() ? inbox.verifyConnection() : { ok: false, error: "IMAP is not configured." },
   ]);
-  res.json({
-    status: "ok",
-    // Live login checks against the real mail server, not just an env-var
-    // check — catches a wrong host/password/port before you even try
-    // sending, and confirms which mailbox is actually being used.
-    sendingAccount,
-    inboxAccount,
-    sendingConfigured: mailer.isConfigured(),
-    driveConfigured: drive.isConfigured(),
-    time: new Date().toISOString(),
-  });
+  res.json({ status: "ok", sendingAccount, inboxAccount, time: new Date().toISOString() });
 });
 
 // ---------------------------------------------------------------------------
