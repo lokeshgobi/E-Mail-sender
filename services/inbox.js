@@ -1,143 +1,207 @@
-const { google } = require("googleapis");
-const { decodeBase64Url } = require("./emailBody");
-const { getOAuth2Client, isConfigured } = require("./googleAuth");
-
-function getHeader(headers, name) {
-  const h = (headers || []).find((h) => h.name.toLowerCase() === name.toLowerCase());
-  return h ? h.value : "";
-}
+const { ImapFlow } = require("imapflow");
+const { simpleParser } = require("mailparser");
 
 /**
- * Walks a Gmail message payload and collects the plain-text body, the HTML
- * body, and metadata for every real attachment (parts with a filename and
- * an attachmentId — inline images without a filename are skipped here since
- * they're for rendering the HTML body, not for downloading separately).
+ * Reads the inbox over plain IMAP (not the Gmail API) — for mailboxes that
+ * aren't Gmail/Google Workspace, e.g. a Hostinger/Titan-hosted business
+ * mailbox. Most providers use the same username/password for SMTP and
+ * IMAP, so this falls back to SMTP_USER/SMTP_PASS when IMAP_USER/IMAP_PASS
+ * aren't set separately.
  */
-function extractParts(payload, result = { text: null, html: null, attachments: [] }) {
-  if (!payload) return result;
+function getImapUser() {
+  return process.env.IMAP_USER || process.env.SMTP_USER;
+}
+function getImapPass() {
+  return process.env.IMAP_PASS || process.env.SMTP_PASS;
+}
 
-  if (payload.filename && payload.body && payload.body.attachmentId) {
-    result.attachments.push({
-      attachmentId: payload.body.attachmentId,
-      filename: payload.filename,
-      mimeType: payload.mimeType || "application/octet-stream",
-      size: payload.body.size || 0,
-    });
-  } else if (payload.mimeType === "text/plain" && payload.body && payload.body.data && !result.text) {
-    result.text = decodeBase64Url(payload.body.data);
-  } else if (payload.mimeType === "text/html" && payload.body && payload.body.data && !result.html) {
-    result.html = decodeBase64Url(payload.body.data);
+function isConfigured() {
+  return Boolean(process.env.IMAP_HOST && process.env.IMAP_PORT && getImapUser() && getImapPass());
+}
+
+/** Opens a fresh IMAP connection for one operation, always logging out after. */
+async function withClient(fn) {
+  const port = Number(process.env.IMAP_PORT);
+  const client = new ImapFlow({
+    host: process.env.IMAP_HOST,
+    port,
+    secure: process.env.IMAP_SECURE ? process.env.IMAP_SECURE === "true" : port === 993,
+    auth: { user: getImapUser(), pass: getImapPass() },
+    logger: false,
+  });
+  await client.connect();
+  try {
+    return await fn(client);
+  } finally {
+    await client.logout().catch(() => {});
   }
+}
 
-  if (Array.isArray(payload.parts)) {
-    payload.parts.forEach((p) => extractParts(p, result));
+/** Live check (used by /api/status) — actually logs in, not just an env check. */
+async function verifyConnection() {
+  if (!isConfigured()) return { ok: false, error: "IMAP is not configured." };
+  try {
+    await withClient(async () => {});
+    return { ok: true, account: getImapUser() };
+  } catch (err) {
+    return { ok: false, error: err.message };
   }
+}
 
-  return result;
+function formatFrom(envelope) {
+  const addr = envelope && envelope.from && envelope.from[0];
+  if (!addr || !addr.address) return "(unknown sender)";
+  return addr.name ? `"${addr.name}" <${addr.address}>` : addr.address;
+}
+
+function structureHasAttachment(node) {
+  if (!node) return false;
+  const disposition = (node.disposition || "").toLowerCase();
+  if (disposition === "attachment") return true;
+  if (node.dispositionParameters && node.dispositionParameters.filename) return true;
+  if (node.parameters && node.parameters.name) return true;
+  if (Array.isArray(node.childNodes)) return node.childNodes.some(structureHasAttachment);
+  return false;
 }
 
 /**
  * Lists messages in the inbox, newest first, with basic metadata for a
- * message list view (no bodies — keeps this fast).
+ * message list view (envelope + flags only — no bodies, keeps this fast).
+ * Pagination uses the UID of the last message shown as a cursor, since
+ * IMAP has no built-in page-token concept the way the Gmail API does.
  */
 async function listMessages({ pageToken, q, maxResults = 20 } = {}) {
-  const auth = getOAuth2Client();
-  const gmailApi = google.gmail({ version: "v1", auth });
+  return withClient(async (client) => {
+    const lock = await client.getMailboxLock("INBOX");
+    try {
+      let uids;
+      if (q) {
+        uids = await client.search({ or: [{ subject: q }, { from: q }, { body: q }] }, { uid: true });
+      } else {
+        uids = await client.search({ all: true }, { uid: true });
+      }
+      uids = (uids || []).slice().sort((a, b) => b - a); // newest UID first
 
-  const list = await gmailApi.users.messages.list({
-    userId: "me",
-    pageToken: pageToken || undefined,
-    q: q ? `in:inbox ${q}` : "in:inbox",
-    maxResults,
+      let startIndex = 0;
+      if (pageToken) {
+        const afterUid = Number(pageToken);
+        const idx = uids.findIndex((uid) => uid < afterUid);
+        startIndex = idx === -1 ? uids.length : idx;
+      }
+
+      const pageUids = uids.slice(startIndex, startIndex + maxResults);
+      const nextPageToken = pageUids.length === maxResults ? String(pageUids[pageUids.length - 1]) : null;
+
+      if (pageUids.length === 0) {
+        return { messages: [], nextPageToken: null };
+      }
+
+      const byUid = new Map();
+      for await (const msg of client.fetch(
+        pageUids,
+        { envelope: true, flags: true, bodyStructure: true, internalDate: true },
+        { uid: true }
+      )) {
+        byUid.set(msg.uid, msg);
+      }
+
+      const messages = pageUids
+        .map((uid) => byUid.get(uid))
+        .filter(Boolean)
+        .map((msg) => ({
+          id: String(msg.uid),
+          threadId: String(msg.uid),
+          snippet: "",
+          from: formatFrom(msg.envelope),
+          subject: (msg.envelope && msg.envelope.subject) || "(no subject)",
+          date: msg.envelope && msg.envelope.date ? new Date(msg.envelope.date).toISOString() : "",
+          internalDate: msg.internalDate ? new Date(msg.internalDate).getTime() : 0,
+          unread: !(msg.flags && msg.flags.has("\\Seen")),
+          hasAttachments: structureHasAttachment(msg.bodyStructure),
+        }));
+
+      return { messages, nextPageToken };
+    } finally {
+      lock.release();
+    }
   });
+}
 
-  const messages = list.data.messages || [];
-
-  const detailed = await Promise.all(
-    messages.map(async (m) => {
-      const msg = await gmailApi.users.messages.get({
-        userId: "me",
-        id: m.id,
-        format: "metadata",
-        metadataHeaders: ["From", "Subject", "Date"],
-      });
-      const headers = msg.data.payload?.headers || [];
-      return {
-        id: m.id,
-        threadId: m.threadId,
-        snippet: msg.data.snippet || "",
-        from: getHeader(headers, "From"),
-        subject: getHeader(headers, "Subject") || "(no subject)",
-        date: getHeader(headers, "Date"),
-        internalDate: msg.data.internalDate || null,
-        unread: (msg.data.labelIds || []).includes("UNREAD"),
-        hasAttachments: (msg.data.payload?.parts || []).some((p) => p.filename && p.body?.attachmentId),
-      };
-    })
-  );
-
-  // Gmail's list endpoint returns newest first already; internalDate confirms it defensively.
-  detailed.sort((a, b) => Number(b.internalDate || 0) - Number(a.internalDate || 0));
-
-  return { messages: detailed, nextPageToken: list.data.nextPageToken || null };
+/** Downloads one message's full raw source (headers + body) by UID. */
+async function downloadRaw(client, uid) {
+  const lock = await client.getMailboxLock("INBOX");
+  try {
+    const { content } = await client.download(uid, undefined, { uid: true });
+    const chunks = [];
+    for await (const chunk of content) chunks.push(chunk);
+    return Buffer.concat(chunks);
+  } finally {
+    lock.release();
+  }
 }
 
 /**
  * Fetches one message in full — headers, plain text, HTML, and attachment
- * metadata (not attachment bytes — those are fetched separately on demand).
+ * metadata (not attachment bytes — those are fetched separately on demand,
+ * same contract as before, to avoid holding every attachment in memory
+ * just to show the message).
  */
 async function getMessage(id) {
-  const auth = getOAuth2Client();
-  const gmailApi = google.gmail({ version: "v1", auth });
+  return withClient(async (client) => {
+    const raw = await downloadRaw(client, Number(id));
+    const parsed = await simpleParser(raw);
 
-  const msg = await gmailApi.users.messages.get({ userId: "me", id, format: "full" });
-  const headers = msg.data.payload?.headers || [];
-  const parts = extractParts(msg.data.payload);
+    const attachments = (parsed.attachments || []).map((att, index) => ({
+      attachmentId: String(index),
+      filename: att.filename || `attachment-${index}`,
+      mimeType: att.contentType || "application/octet-stream",
+      size: att.size || (att.content ? att.content.length : 0),
+    }));
 
-  return {
-    id,
-    threadId: msg.data.threadId,
-    from: getHeader(headers, "From"),
-    to: getHeader(headers, "To"),
-    subject: getHeader(headers, "Subject") || "(no subject)",
-    date: getHeader(headers, "Date") || new Date(Number(msg.data.internalDate)).toISOString(),
-    text: parts.text,
-    html: parts.html,
-    attachments: parts.attachments,
-  };
+    return {
+      id,
+      threadId: id,
+      from: parsed.from ? parsed.from.text : "(unknown sender)",
+      to: parsed.to ? parsed.to.text : "",
+      subject: parsed.subject || "(no subject)",
+      date: parsed.date ? parsed.date.toISOString() : "",
+      text: parsed.text || null,
+      html: parsed.html || null,
+      attachments,
+    };
+  });
 }
 
 /**
- * Downloads the raw bytes of one attachment.
+ * Downloads the raw bytes of one attachment. Re-downloads and re-parses
+ * the message (same order every time) and picks out the attachment at the
+ * given index, since IMAP has no separate per-attachment fetch the way the
+ * Gmail API does.
  */
 async function getAttachment(messageId, attachmentId) {
-  const auth = getOAuth2Client();
-  const gmailApi = google.gmail({ version: "v1", auth });
-
-  const att = await gmailApi.users.messages.attachments.get({
-    userId: "me",
-    messageId,
-    id: attachmentId,
+  return withClient(async (client) => {
+    const raw = await downloadRaw(client, Number(messageId));
+    const parsed = await simpleParser(raw);
+    const att = (parsed.attachments || [])[Number(attachmentId)];
+    if (!att) throw new Error("Attachment not found.");
+    return att.content;
   });
-
-  return decodeBase64Url(att.data.data);
 }
 
 /**
- * Marks a message read on the real Gmail account (removes the UNREAD
- * label), so the inbox viewer's read/unread state actually matches Gmail
- * itself instead of being a local-only UI change. Requires the gmail.modify
- * scope (gmail.readonly isn't enough to change labels).
+ * Marks a message read on the real mailbox (sets the \Seen flag), so the
+ * inbox viewer's read/unread state actually matches the mail server
+ * instead of being a local-only UI change.
  */
 async function markAsRead(messageId) {
-  const auth = getOAuth2Client();
-  const gmailApi = google.gmail({ version: "v1", auth });
-
-  await gmailApi.users.messages.modify({
-    userId: "me",
-    id: messageId,
-    requestBody: { removeLabelIds: ["UNREAD"] },
+  return withClient(async (client) => {
+    const lock = await client.getMailboxLock("INBOX");
+    try {
+      await client.messageFlagsAdd(Number(messageId), ["\\Seen"], { uid: true });
+    } finally {
+      lock.release();
+    }
   });
 }
 
-module.exports = { isConfigured, listMessages, getMessage, getAttachment, markAsRead };
+module.exports = { isConfigured, verifyConnection, listMessages, getMessage, getAttachment, markAsRead };

@@ -1,0 +1,175 @@
+const nodemailer = require("nodemailer");
+const { linkifyToHtml } = require("./linkify");
+
+/**
+ * Sends mail over plain SMTP (not the Gmail API), for mailboxes that aren't
+ * Gmail/Google Workspace — e.g. a Hostinger/Titan-hosted business mailbox.
+ * "From" is always the authenticated SMTP_USER account itself, never a
+ * free-text address, because most mail servers reject or spam-flag mail
+ * claiming to be from an address the login isn't actually allowed to send
+ * as. MAIL_SENDER_NAME only changes the *display name* on that address.
+ */
+function isConfigured() {
+  return Boolean(
+    process.env.SMTP_HOST && process.env.SMTP_PORT && process.env.SMTP_USER && process.env.SMTP_PASS
+  );
+}
+
+let transporter = null;
+function getTransporter() {
+  if (transporter) return transporter;
+  const port = Number(process.env.SMTP_PORT);
+  transporter = nodemailer.createTransport({
+    host: process.env.SMTP_HOST,
+    port,
+    // 465 is implicit TLS; 587/25 negotiate TLS via STARTTLS instead.
+    secure: process.env.SMTP_SECURE ? process.env.SMTP_SECURE === "true" : port === 465,
+    auth: {
+      user: process.env.SMTP_USER,
+      pass: process.env.SMTP_PASS,
+    },
+  });
+  return transporter;
+}
+
+/** Live check (used by /api/status) — actually logs in, not just an env check. */
+async function verifyConnection() {
+  if (!isConfigured()) return { ok: false, error: "SMTP is not configured." };
+  try {
+    await getTransporter().verify();
+    return { ok: true, account: process.env.SMTP_USER };
+  } catch (err) {
+    return { ok: false, error: err.message };
+  }
+}
+
+/**
+ * A global semaphore capping how many sends are in flight AT ONCE, across
+ * every campaign and every user on this server — not per campaign. This
+ * matters because everyone using this app sends through the SAME mailbox,
+ * so their sends share one server's rate limits; without this, three
+ * people sending at the same time would each get their own
+ * SEND_CONCURRENCY, tripling the real load on the mail server.
+ */
+function createSemaphore(maxConcurrent) {
+  let active = 0;
+  const queue = [];
+
+  function admitNext() {
+    if (active >= maxConcurrent || queue.length === 0) return;
+    active++;
+    const resolve = queue.shift();
+    resolve();
+  }
+
+  return {
+    acquire() {
+      return new Promise((resolve) => {
+        queue.push(resolve);
+        admitNext();
+      });
+    },
+    release() {
+      active = Math.max(0, active - 1);
+      admitNext();
+    },
+  };
+}
+
+const globalSendSemaphore = createSemaphore(Number(process.env.SEND_CONCURRENCY || 3));
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+function isRetryableError(err) {
+  // SMTP transient failures (4xx) are worth retrying; permanent rejections
+  // (5xx, bad auth, bad recipient) are not.
+  const code = err?.responseCode;
+  if (code && code >= 400 && code < 500) return true;
+  const transientCodes = ["ETIMEDOUT", "ECONNECTION", "ESOCKET", "ECONNRESET", "EAI_AGAIN"];
+  if (transientCodes.includes(err?.code)) return true;
+  return false;
+}
+
+/**
+ * Sends a single plain-text email over SMTP, retrying with exponential
+ * backoff on transient errors (up to 3 attempts).
+ * Returns { status: 'sent' } or { status: 'failed', error }.
+ */
+async function sendOne({ toEmail, toName, subject, message, attachments }) {
+  const maxAttempts = 3;
+  let lastError = null;
+
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    await globalSendSemaphore.acquire();
+    try {
+      const mailer = getTransporter();
+      const fromName = process.env.MAIL_SENDER_NAME;
+
+      await mailer.sendMail({
+        from: fromName ? { name: fromName, address: process.env.SMTP_USER } : process.env.SMTP_USER,
+        to: toName ? { name: toName, address: toEmail } : toEmail,
+        subject,
+        text: message,
+        html: linkifyToHtml(message),
+        attachments: (attachments || []).map((att) => ({
+          filename: att.filename,
+          content: att.buffer,
+          contentType: att.mimeType || "application/octet-stream",
+        })),
+      });
+
+      return { status: "sent" };
+    } catch (err) {
+      lastError = err?.response || err?.message || "Unknown error while sending";
+
+      if (attempt < maxAttempts && isRetryableError(err)) {
+        await sleep(500 * Math.pow(2, attempt - 1)); // 500ms, 1s, 2s
+        continue;
+      }
+      return { status: "failed", error: lastError };
+    } finally {
+      globalSendSemaphore.release();
+    }
+  }
+
+  return { status: "failed", error: lastError || "Unknown error while sending" };
+}
+
+/**
+ * Sends the same subject/message to every recipient in this campaign,
+ * dispatched all at once — the global semaphore above (shared across every
+ * campaign on the server, from every user) is what actually limits how many
+ * SMTP sends run at the same time, not this function. `onProgress` fires
+ * as each recipient finishes, in whatever order they actually complete.
+ */
+async function sendCampaign({ recipients, subject, message, attachments = [], onProgress }) {
+  const results = await Promise.all(
+    recipients.map(async (recipient) => {
+      const result = await sendOne({
+        toEmail: recipient.email,
+        toName: recipient.name,
+        subject,
+        message,
+        attachments,
+      });
+
+      const entry = {
+        id: recipient.id,
+        name: recipient.name,
+        email: recipient.email,
+        status: result.status,
+        ...(result.error ? { error: result.error } : {}),
+      };
+
+      if (onProgress) onProgress(entry);
+      return entry;
+    })
+  );
+
+  const sent = results.filter((r) => r.status === "sent").length;
+  const failed = results.length - sent;
+
+  return { total: results.length, sent, failed, results };
+}
+
+module.exports = { isConfigured, verifyConnection, sendCampaign, sendOne };

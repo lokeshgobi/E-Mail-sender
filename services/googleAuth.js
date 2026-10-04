@@ -1,11 +1,11 @@
 const { google } = require("googleapis");
 
 /**
- * One shared, memoized OAuth2 client for the Gmail-sending/reading account,
- * reused by gmail.js, drive.js and inbox.js. Each of those used to build
- * its own fresh client per call, which throws away google-auth-library's
- * internal access-token cache and forces an extra token-refresh round trip
- * on every single Gmail/Drive API call — this fixes that.
+ * A memoized OAuth2 client for the optional Google Drive "attach from
+ * Drive" picker (services/drive.js) — a separate, optional Google account
+ * used only for browsing/downloading Drive files. Sending and reading mail
+ * go over plain SMTP/IMAP instead (see services/mailer.js, services/inbox.js)
+ * and don't use this at all.
  */
 let client = null;
 

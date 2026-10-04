@@ -1,22 +1,20 @@
 /**
- * Run this ONCE to authorize MailFlow to send email (and, optionally, read
- * files you pick from Google Drive) using your Gmail account. Produces a
- * long-lived refresh token.
+ * Run this ONLY if you want the optional Google Drive "attach from Drive"
+ * picker in Compose, using a real Google account (not the mailbox you
+ * actually send/read mail with — that part now goes over plain SMTP/IMAP,
+ * see SMTP_HOST / IMAP_HOST in .env, and doesn't need this script at all).
+ * Produces a long-lived refresh token for that Drive-only Google account.
  *
  * Uses Google's loopback IP flow (a temporary local server catches the
  * redirect) since the older "copy/paste a code" out-of-band flow was
  * deprecated by Google and no longer works.
- *
- * If you already ran this once before Drive support (or inbox read/unread
- * sync) was added, run it again — an old refresh token won't have the
- * newer scopes and those features will fail until you re-authorize.
  *
  * Usage:
  *   1. Fill in GMAIL_CLIENT_ID / GMAIL_CLIENT_SECRET in .env first
  *      (see README.md -> "Google Cloud setup").
  *   2. Run: npm run get-refresh-token
  *   3. Your browser opens automatically (or copy/paste the printed URL).
- *      Sign in with the Gmail account you want to send FROM and approve access.
+ *      Sign in with the Google account you want Drive file-picking to use.
  *   4. This script catches the redirect automatically and prints your
  *      refresh token — no manual code copying needed.
  *   5. Copy the printed refresh token into GMAIL_REFRESH_TOKEN in .env.
@@ -45,10 +43,7 @@ const authUrl = oAuth2Client.generateAuthUrl({
   access_type: "offline",
   prompt: "consent",
   scope: [
-    "https://www.googleapis.com/auth/gmail.send",
-    // modify (not just readonly) is required so the inbox viewer can mark
-    // messages read on the real Gmail account, matching Gmail's own UI.
-    "https://www.googleapis.com/auth/gmail.modify",
+    // Drive-only now — sending/reading mail goes over SMTP/IMAP instead.
     "https://www.googleapis.com/auth/drive.readonly",
   ],
 });

@@ -7,7 +7,7 @@ const session = require("express-session");
 const multer = require("multer");
 
 const { parseRecipientsCSV } = require("./services/csv");
-const gmail = require("./services/gmail");
+const mailer = require("./services/mailer");
 const attachmentStore = require("./services/attachmentStore");
 const drive = require("./services/drive");
 const inbox = require("./services/inbox");
@@ -119,10 +119,19 @@ app.get("/compose", (req, res) => {
 // ---------------------------------------------------------------------------
 // GET /api/status
 // ---------------------------------------------------------------------------
-app.get("/api/status", (req, res) => {
+app.get("/api/status", async (req, res) => {
+  const [sendingAccount, inboxAccount] = await Promise.all([
+    mailer.isConfigured() ? mailer.verifyConnection() : { ok: false, error: "SMTP is not configured." },
+    inbox.isConfigured() ? inbox.verifyConnection() : { ok: false, error: "IMAP is not configured." },
+  ]);
   res.json({
     status: "ok",
-    gmailConfigured: gmail.isConfigured(),
+    // Live login checks against the real mail server, not just an env-var
+    // check — catches a wrong host/password/port before you even try
+    // sending, and confirms which mailbox is actually being used.
+    sendingAccount,
+    inboxAccount,
+    sendingConfigured: mailer.isConfigured(),
     driveConfigured: drive.isConfigured(),
     time: new Date().toISOString(),
   });
@@ -292,12 +301,12 @@ app.post("/api/send", composeAuth.requireComposeUnlocked, async (req, res) => {
     });
   }
 
-  if (!gmail.isConfigured()) {
+  if (!mailer.isConfigured()) {
     return res.status(500).json({
       success: false,
       error:
-        "Gmail API is not configured on the server. Set GMAIL_CLIENT_ID, GMAIL_CLIENT_SECRET, " +
-        "GMAIL_REFRESH_TOKEN and GMAIL_SENDER_EMAIL in .env — see README.md.",
+        "Outgoing mail is not configured on the server. Set SMTP_HOST, SMTP_PORT, SMTP_USER " +
+        "and SMTP_PASS in .env — see README.md.",
     });
   }
 
@@ -343,7 +352,7 @@ app.post("/api/send", composeAuth.requireComposeUnlocked, async (req, res) => {
   res.json({ success: true, campaignId });
 
   // Run the actual send in the background; progress goes out over SSE.
-  gmail
+  mailer
     .sendCampaign({
       recipients,
       subject,
@@ -652,7 +661,8 @@ async function startServer() {
 
   app.listen(PORT, async () => {
     console.log(`MailFlow backend running at http://localhost:${PORT}`);
-    console.log(`Gmail API configured: ${gmail.isConfigured() ? "yes" : "no — see README.md"}`);
+    console.log(`Outgoing mail (SMTP) configured: ${mailer.isConfigured() ? "yes" : "no — see README.md"}`);
+    console.log(`Inbox reading (IMAP) configured: ${inbox.isConfigured() ? "yes" : "no — see README.md"}`);
     console.log(`Admin data storage: ${adminStore.isUsingRedis() ? "Redis (persistent)" : "local file (NOT persistent on most cloud hosts — set REDIS_URL)"}`);
     try {
       console.log(`Compose password gate: ${(await composeAuth.isRequired()) ? "enabled" : "disabled (no password set)"}`);
