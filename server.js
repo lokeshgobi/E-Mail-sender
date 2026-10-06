@@ -477,16 +477,31 @@ app.get("/inbox", (req, res) => {
 });
 
 // ---------------------------------------------------------------------------
-// GET /api/inbox/messages — list, newest first
+// GET /api/inbox/folders — every selectable folder (Inbox, Sent, Spam, etc)
+// ---------------------------------------------------------------------------
+app.get("/api/inbox/folders", viewerAuth.requireViewer, async (req, res) => {
+  try {
+    const folders = await inbox.listFolders();
+    res.json({ success: true, folders });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// ---------------------------------------------------------------------------
+// GET /api/inbox/messages — list, newest first, from the given folder
+// (defaults to Inbox) — see services/inbox.js for why a message's `id`
+// encodes which folder it came from.
 // ---------------------------------------------------------------------------
 app.get("/api/inbox/messages", viewerAuth.requireViewer, async (req, res) => {
   try {
     activityStore.touch(req.session.viewer.email);
-    const { pageToken, q, maxResults } = req.query;
+    const { pageToken, q, maxResults, folder } = req.query;
     const data = await inbox.listMessages({
       pageToken: pageToken || undefined,
       q: q || undefined,
       maxResults: maxResults ? Math.min(Number(maxResults), 50) : 20,
+      folder: folder || "INBOX",
     });
     res.json({ success: true, ...data });
   } catch (err) {

@@ -10,14 +10,50 @@ function escapeHtml(str) {
 const URL_RE = /\bhttps?:\/\/[^\s<>"']+/gi;
 
 /**
+ * Preserves line breaks and runs of spaces as literal HTML, instead of
+ * relying only on a `white-space: pre-wrap` CSS rule. Some webmail clients
+ * (seen with Hostinger's own webmail reading mail this app saved to Sent)
+ * sanitize incoming HTML and strip inline `style` attributes entirely —
+ * when that happens, pre-wrap is gone and plain HTML collapses every
+ * run of spaces to one and ignores newlines completely, which is exactly
+ * what was turning paragraph breaks and indentation into one run-on
+ * paragraph there, even though the same message looked right in Gmail
+ * (which doesn't strip the style). Explicit <br> and &nbsp; survive even
+ * when a client strips styles, so this covers both kinds of client; the
+ * wrapping pre-wrap div below is kept as a belt-and-suspenders extra for
+ * clients that respect it.
+ */
+function preserveWhitespace(escapedText) {
+  return escapedText
+    .split("\n")
+    .map((line) => {
+      // Leading spaces/tabs (indentation) always get preserved as &nbsp;,
+      // since a browser/mail client would otherwise collapse or drop them
+      // at the start of a line regardless of how many there are.
+      const leadingMatch = line.match(/^[ \t]+/);
+      const leading = leadingMatch ? leadingMatch[0] : "";
+      const rest = line.slice(leading.length);
+      const leadingHtml = leading.replace(/\t/g, "    ").replace(/ /g, "&nbsp;");
+      // Mid-line runs of 2+ spaces (used to line things up) are preserved
+      // too; single spaces between words are left alone so normal word
+      // wrapping still works.
+      const restHtml = rest.replace(/ {2,}/g, (run) => "&nbsp;".repeat(run.length));
+      return leadingHtml + restHtml;
+    })
+    .join("<br>\n");
+}
+
+/**
  * Turns plain-text message content into an HTML fragment where any http(s)
- * URLs become clickable links. Everything else is HTML-escaped as-is so the
- * visible text matches exactly what the user typed.
+ * URLs become clickable links and the original line breaks/spacing are
+ * preserved exactly as typed or pasted, regardless of how the recipient's
+ * mail client handles inline CSS.
  */
 function linkifyToHtml(plainText) {
   const escaped = escapeHtml(plainText);
+  const withWhitespace = preserveWhitespace(escaped);
 
-  const withLinks = escaped.replace(URL_RE, (match) => {
+  const withLinks = withWhitespace.replace(URL_RE, (match) => {
     // Don't swallow trailing punctuation that's likely part of the sentence,
     // not the URL (e.g. "check this out: https://example.com.")
     let url = match;
@@ -30,7 +66,7 @@ function linkifyToHtml(plainText) {
     return `<a href="${url}" target="_blank" rel="noopener noreferrer">${url}</a>${trailing}`;
   });
 
-  return withLinks.replace(/\n/g, "<br>");
+  return `<div style="white-space: pre-wrap; word-wrap: break-word; font-family: inherit;">${withLinks}</div>`;
 }
 
 module.exports = { linkifyToHtml, escapeHtml };

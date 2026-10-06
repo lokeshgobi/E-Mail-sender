@@ -74,6 +74,7 @@
     border-radius: var(--radius-sm); padding: 10px 14px; display: none;
   }
   .login-error.visible { display: block; }
+  .session-check { min-height: 240px; }
 
   /* ---------- Inbox layout ---------- */
   .inbox-layout {
@@ -87,6 +88,17 @@
   }
 
   /* ---------- List pane ---------- */
+  .folder-tabs {
+    display: flex; gap: 4px; padding: 10px 12px 0; flex-shrink: 0; overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .folder-tabs::-webkit-scrollbar { display: none; }
+  .folder-tab {
+    flex-shrink: 0; border: none; background: none; padding: 7px 12px; font-size: 13px;
+    font-family: inherit; color: var(--muted); border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+    cursor: pointer; white-space: nowrap;
+  }
+  .folder-tab.active { background: var(--bg); color: var(--primary); font-weight: 600; }
   .list-toolbar { padding: 14px 16px; border-bottom: 1px solid var(--border); display: flex; gap: 8px; flex-shrink: 0; }
   .list-toolbar input {
     flex: 1; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg);
@@ -161,8 +173,13 @@
     </div>
   </header>
 
+  <!-- Shown only for the instant it takes to check for an existing session,
+       so an already-signed-in user never sees the login gate flash on a
+       plain navigation back to this page. -->
+  <div class="session-check" id="sessionCheck"></div>
+
   <!-- Login gate -->
-  <div class="login-gate" id="loginGate">
+  <div class="login-gate hidden" id="loginGate">
     <div class="icon">🔒</div>
     <h2>Sign in to view the inbox</h2>
     <p>Sign in with your own Google account. This only proves who you are — it never gives you (or this app) access to send mail, and it's completely separate from the actual Gmail account's password.</p>
@@ -173,6 +190,7 @@
   <!-- Main inbox UI (shown once signed in) -->
   <div class="inbox-layout hidden" id="inboxApp">
     <div class="pane list-pane" id="listPane">
+      <div class="folder-tabs" id="folderTabs"></div>
       <div class="list-toolbar">
         <input type="text" id="searchInput" placeholder="Search mail...">
         <button class="btn" id="searchBtn">🔍</button>
@@ -222,13 +240,16 @@
   const API_BASE = "";
   let nextPageToken = null;
   let currentQuery = "";
+  let currentFolder = "INBOX";
   let activeMessageId = null;
 
+  const sessionCheck = document.getElementById("sessionCheck");
   const loginGate = document.getElementById("loginGate");
   const loginError = document.getElementById("loginError");
   const inboxApp = document.getElementById("inboxApp");
   const headerRight = document.getElementById("headerRight");
   const messageList = document.getElementById("messageList");
+  const folderTabs = document.getElementById("folderTabs");
   const listPane = document.getElementById("listPane");
   const detailPane = document.getElementById("detailPane");
   const detailEmpty = document.getElementById("detailEmpty");
@@ -289,6 +310,10 @@
   }
 
   async function initLogin() {
+    // Only now — once we actually know the visitor isn't signed in — does
+    // the sign-in screen appear, replacing the brief neutral placeholder.
+    sessionCheck.classList.add("hidden");
+    loginGate.classList.remove("hidden");
     let config;
     try {
       const res = await fetch(API_BASE + "/api/viewer/config");
@@ -358,6 +383,7 @@
   }
 
   function enterInboxApp(viewer) {
+    sessionCheck.classList.add("hidden");
     loginGate.classList.add("hidden");
     inboxApp.classList.remove("hidden");
 
@@ -386,7 +412,43 @@
       headerRight.insertBefore(adminLink, headerRight.firstChild);
     }
 
+    loadFolders();
     loadMessages();
+  }
+
+  // ---------- Folder tabs ----------
+  async function loadFolders() {
+    try {
+      const res = await fetch(API_BASE + "/api/inbox/folders");
+      if (res.status === 401) return;
+      const data = await res.json();
+      if (!res.ok || !data.success) return; // non-fatal — Inbox still works without the switcher
+
+      folderTabs.innerHTML = "";
+      data.folders.forEach((folder) => {
+        const tab = document.createElement("button");
+        tab.className = "folder-tab" + (folder.path === currentFolder ? " active" : "");
+        tab.textContent = folder.name;
+        tab.dataset.path = folder.path;
+        tab.addEventListener("click", () => {
+          if (folder.path === currentFolder) return;
+          currentFolder = folder.path;
+          nextPageToken = null;
+          folderTabs.querySelectorAll(".folder-tab").forEach((el) => {
+            el.classList.toggle("active", el.dataset.path === currentFolder);
+          });
+          activeMessageId = null;
+          detailPane.classList.remove("open");
+          listPane.classList.remove("detail-open");
+          detailContent.classList.add("hidden");
+          detailEmpty.classList.remove("hidden");
+          loadMessages();
+        });
+        folderTabs.appendChild(tab);
+      });
+    } catch (err) {
+      // Folder switcher is a nice-to-have — leave it empty rather than block the inbox.
+    }
   }
 
   // ---------- Message list ----------
@@ -399,6 +461,7 @@
     }
     try {
       const params = new URLSearchParams();
+      params.set("folder", currentFolder);
       if (currentQuery) params.set("q", currentQuery);
       if (append && nextPageToken) params.set("pageToken", nextPageToken);
 
