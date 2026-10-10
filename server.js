@@ -1,5 +1,24 @@
 require("dotenv").config();
 
+const dns = require("dns");
+try {
+  // Several cloud hosts (Render included) hand containers a dual-stack
+  // network where outbound IPv6 is technically up but silently black-holes
+  // packets instead of actively refusing them — so a plain connect() to a
+  // host that happens to resolve to an IPv6 address first just hangs until
+  // a multi-minute timeout fires, then retries the same way. That's a much
+  // better match for "sends instantly on my own machine, takes 5+ minutes
+  // after deploying" than anything about the mail provider itself, since a
+  // home network almost always resolves IPv4-first (or has no IPv6 route
+  // at all) and so never hits this. Forcing IPv4-first here applies to
+  // every outbound connection this process makes (SMTP and IMAP both) and
+  // costs nothing when IPv6 was never the problem.
+  dns.setDefaultResultOrder("ipv4first");
+} catch (err) {
+  // Only available on Node 17+; this app requires >=18, so this should
+  // never actually trigger, but it's harmless to fall back silently.
+}
+
 const path = require("path");
 const crypto = require("crypto");
 const express = require("express");

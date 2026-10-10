@@ -46,6 +46,12 @@ function connectNewClient(slotIndex) {
     secure: process.env.IMAP_SECURE ? process.env.IMAP_SECURE === "true" : port === 993,
     auth: { user: getImapUser(), pass: getImapPass() },
     logger: false,
+    // Same reasoning as the SMTP timeouts in services/mailer.js — fail a
+    // stuck connection attempt fast (ImapFlow's own default is 90s) so
+    // reconnect-on-failure actually kicks in quickly instead of a request
+    // sitting there for a minute or more.
+    connectionTimeout: 15000,
+    greetingTimeout: 10000,
   });
 
   let keepaliveTimer = null;

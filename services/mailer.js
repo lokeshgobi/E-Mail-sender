@@ -39,6 +39,16 @@ function getTransporter() {
     pool: true,
     maxConnections: Number(process.env.SEND_CONCURRENCY || 3),
     maxMessages: Infinity,
+    // nodemailer's own defaults here are generous enough to be the actual
+    // cause of "takes 5+ minutes" if a connection attempt ever stalls
+    // instead of cleanly failing (connectionTimeout defaults to 2 minutes,
+    // and the retry loop in sendOne() below would then do that up to 3
+    // times). These make a stuck attempt fail fast so a retry — or the
+    // next recipient — can actually happen instead of everything queuing
+    // up behind one hung connection.
+    connectionTimeout: 15000,
+    greetingTimeout: 10000,
+    socketTimeout: 30000,
   });
   return transporter;
 }
