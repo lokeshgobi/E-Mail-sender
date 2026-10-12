@@ -62,7 +62,13 @@ async function verifyConnection() {
     await getTransporter().verify();
     return { ok: true, account: process.env.SMTP_USER };
   } catch (err) {
-    return { ok: false, error: err.message };
+    const codeSuffix = err?.code ? ` (${err.code})` : "";
+    return {
+      ok: false,
+      error: (err.message || "Unknown error") + codeSuffix,
+      host: process.env.SMTP_HOST,
+      port: Number(process.env.SMTP_PORT),
+    };
   }
 }
 
