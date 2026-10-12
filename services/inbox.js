@@ -46,12 +46,16 @@ function connectNewClient(slotIndex) {
     secure: process.env.IMAP_SECURE ? process.env.IMAP_SECURE === "true" : port === 993,
     auth: { user: getImapUser(), pass: getImapPass() },
     logger: false,
-    // Same reasoning as the SMTP timeouts in services/mailer.js — fail a
-    // stuck connection attempt fast (ImapFlow's own default is 90s) so
-    // reconnect-on-failure actually kicks in quickly instead of a request
-    // sitting there for a minute or more.
-    connectionTimeout: 15000,
-    greetingTimeout: 10000,
+    // Same reasoning as the SMTP timeouts in services/mailer.js — trimmed
+    // from ImapFlow's own default (90s connect) so a stuck attempt doesn't
+    // sit there for a minute-plus, but not so tight that a real, working,
+    // just-somewhat-slow connection gets treated as dead (this had been set
+    // to 10s, actually *below* ImapFlow's own 16s greeting default, which
+    // was the direct cause of "Could not save a copy to the Sent folder:
+    // Connection not available" happening on every send). Configurable via
+    // env in case a given network needs more room than this default.
+    connectionTimeout: Number(process.env.IMAP_CONNECTION_TIMEOUT_MS) || 30000,
+    greetingTimeout: Number(process.env.IMAP_GREETING_TIMEOUT_MS) || 20000,
   });
 
   let keepaliveTimer = null;
@@ -116,7 +120,8 @@ async function verifyConnection() {
     await withClient(async () => {});
     return { ok: true, account: getImapUser() };
   } catch (err) {
-    return { ok: false, error: err.message };
+    const codeSuffix = err?.code ? ` (${err.code})` : "";
+    return { ok: false, error: err.message + codeSuffix };
   }
 }
 
@@ -190,11 +195,6 @@ async function listFolders() {
     const mailboxes = await client.list();
     return mailboxes
       .filter((mb) => !mb.flags || !mb.flags.has("\\Noselect"))
-      // Trash isn't offered in the folder switcher — deleted mail isn't
-      // meant to be browsed here. Checks the server's \Trash flag first
-      // (reliable regardless of naming) and falls back to common names for
-      // servers that don't advertise SPECIAL-USE.
-      .filter((mb) => mb.specialUse !== "\\Trash" && !/^(trash|deleted items|deleted messages|bin)$/i.test(mb.name))
       .map((mb) => ({
         path: mb.path,
         name: friendlyFolderName(mb),
@@ -244,67 +244,111 @@ function invalidateListCache(folder) {
  * Pagination uses the UID of the last message shown as a cursor, since
  * IMAP has no built-in page-token concept the way the Gmail API does.
  */
+/** Runs one SEARCH+FETCH against a single already-locked folder, newest first. */
+async function fetchFolderMessages(client, folder, { q, pageToken, maxResults }) {
+  const lock = await client.getMailboxLock(folder);
+  try {
+    let uids;
+    if (q) {
+      uids = await client.search({ or: [{ subject: q }, { from: q }, { body: q }] }, { uid: true });
+    } else {
+      uids = await client.search({ all: true }, { uid: true });
+    }
+    uids = (uids || []).slice().sort((a, b) => b - a); // newest UID first
+
+    let startIndex = 0;
+    if (pageToken) {
+      const afterUid = Number(pageToken);
+      const idx = uids.findIndex((uid) => uid < afterUid);
+      startIndex = idx === -1 ? uids.length : idx;
+    }
+
+    const pageUids = uids.slice(startIndex, startIndex + maxResults);
+    const nextPageToken = pageUids.length === maxResults ? String(pageUids[pageUids.length - 1]) : null;
+
+    if (pageUids.length === 0) {
+      return { messages: [], nextPageToken: null };
+    }
+
+    const byUid = new Map();
+    for await (const msg of client.fetch(
+      pageUids,
+      { envelope: true, flags: true, bodyStructure: true, internalDate: true },
+      { uid: true }
+    )) {
+      byUid.set(msg.uid, msg);
+    }
+
+    const messages = pageUids
+      .map((uid) => byUid.get(uid))
+      .filter(Boolean)
+      .map((msg) => ({
+        id: encodeMessageId(folder, msg.uid),
+        threadId: encodeMessageId(folder, msg.uid),
+        snippet: "",
+        from: formatFrom(msg.envelope),
+        subject: (msg.envelope && msg.envelope.subject) || "(no subject)",
+        date: msg.envelope && msg.envelope.date ? new Date(msg.envelope.date).toISOString() : "",
+        internalDate: msg.internalDate ? new Date(msg.internalDate).getTime() : 0,
+        unread: !(msg.flags && msg.flags.has("\\Seen")),
+        hasAttachments: structureHasAttachment(msg.bodyStructure),
+      }));
+
+    return { messages, nextPageToken };
+  } finally {
+    lock.release();
+  }
+}
+
+/**
+ * Lists messages, newest first, with basic metadata for a message list
+ * view (envelope + flags only — no bodies, keeps this fast). Pagination
+ * uses the UID of the last message shown as a cursor, since IMAP has no
+ * built-in page-token concept the way the Gmail API does.
+ *
+ * A folder of "ALL" (only meaningful together with a search query `q`)
+ * searches across every folder at once instead of just one — matching how
+ * Gmail's search bar works, rather than being scoped to whichever folder
+ * tab happens to be open. Results from every folder are merged and sorted
+ * by date; pagination isn't supported in this mode (it returns the top
+ * `maxResults` newest matches across the whole mailbox), which is a
+ * reasonable trade for a search result list.
+ */
 async function listMessages({ pageToken, q, maxResults = 20, folder = "INBOX" } = {}) {
+  if (folder === "ALL" && !q) {
+    // "Search everywhere" only makes sense with something to search for;
+    // browsing "ALL" with no query would mean merging every folder's full
+    // contents, which isn't what anyone wants from a message list.
+    folder = "INBOX";
+  }
+
   const cacheKey = listCacheKey({ folder, q, pageToken, maxResults });
   const cached = listCache.get(cacheKey);
   if (cached && Date.now() - cached.at < LIST_CACHE_MS) {
     return cached.data;
   }
 
-  const data = await withClient(async (client) => {
-    const lock = await client.getMailboxLock(folder);
-    try {
-      let uids;
-      if (q) {
-        uids = await client.search({ or: [{ subject: q }, { from: q }, { body: q }] }, { uid: true });
-      } else {
-        uids = await client.search({ all: true }, { uid: true });
-      }
-      uids = (uids || []).slice().sort((a, b) => b - a); // newest UID first
-
-      let startIndex = 0;
-      if (pageToken) {
-        const afterUid = Number(pageToken);
-        const idx = uids.findIndex((uid) => uid < afterUid);
-        startIndex = idx === -1 ? uids.length : idx;
-      }
-
-      const pageUids = uids.slice(startIndex, startIndex + maxResults);
-      const nextPageToken = pageUids.length === maxResults ? String(pageUids[pageUids.length - 1]) : null;
-
-      if (pageUids.length === 0) {
-        return { messages: [], nextPageToken: null };
-      }
-
-      const byUid = new Map();
-      for await (const msg of client.fetch(
-        pageUids,
-        { envelope: true, flags: true, bodyStructure: true, internalDate: true },
-        { uid: true }
-      )) {
-        byUid.set(msg.uid, msg);
-      }
-
-      const messages = pageUids
-        .map((uid) => byUid.get(uid))
-        .filter(Boolean)
-        .map((msg) => ({
-          id: encodeMessageId(folder, msg.uid),
-          threadId: encodeMessageId(folder, msg.uid),
-          snippet: "",
-          from: formatFrom(msg.envelope),
-          subject: (msg.envelope && msg.envelope.subject) || "(no subject)",
-          date: msg.envelope && msg.envelope.date ? new Date(msg.envelope.date).toISOString() : "",
-          internalDate: msg.internalDate ? new Date(msg.internalDate).getTime() : 0,
-          unread: !(msg.flags && msg.flags.has("\\Seen")),
-          hasAttachments: structureHasAttachment(msg.bodyStructure),
-        }));
-
-      return { messages, nextPageToken };
-    } finally {
-      lock.release();
-    }
-  });
+  let data;
+  if (folder === "ALL") {
+    const folders = await listFolders();
+    const perFolderResults = await Promise.all(
+      folders.map((f) =>
+        withClient((client) => fetchFolderMessages(client, f.path, { q, pageToken: null, maxResults })).catch(
+          (err) => {
+            console.error(`Search failed in folder "${f.path}", skipping it:`, err.message);
+            return { messages: [], nextPageToken: null };
+          }
+        )
+      )
+    );
+    const messages = perFolderResults
+      .flatMap((r) => r.messages)
+      .sort((a, b) => b.internalDate - a.internalDate)
+      .slice(0, maxResults);
+    data = { messages, nextPageToken: null };
+  } else {
+    data = await withClient((client) => fetchFolderMessages(client, folder, { q, pageToken, maxResults }));
+  }
 
   listCache.set(cacheKey, { at: Date.now(), data });
   return data;
@@ -413,8 +457,11 @@ async function markAsRead(messageId) {
     }
   });
   // The cached message list for this folder now has a stale unread flag
-  // for this message — drop it so the next list request re-fetches.
+  // for this message — drop it so the next list request re-fetches. Any
+  // cached cross-folder ("ALL") search results could include this message
+  // too, so those need invalidating as well.
   invalidateListCache(folder);
+  invalidateListCache("ALL");
 }
 
 /**

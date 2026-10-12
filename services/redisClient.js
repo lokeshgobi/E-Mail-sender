@@ -32,7 +32,27 @@ function getRedisClient() {
 
   try {
     const { createClient } = require("redis");
-    client = createClient({ url: process.env.REDIS_URL });
+    client = createClient({
+      url: process.env.REDIS_URL,
+      // node-redis v4 has NO command timeout by default: if REDIS_URL is
+      // set but unreachable (wrong host, firewalled, Render-internal URL
+      // used from outside Render, etc.), every single redis.get()/.set()
+      // call just queues up and waits forever for a connection that's
+      // never coming — which silently hung the compose password check
+      // (and therefore every attachment upload and send behind it) with
+      // no error, no timeout, nothing. These two options turn that into a
+      // fast, visible failure instead: disableOfflineQueue makes a command
+      // reject immediately when not connected (instead of queuing), and
+      // connectTimeout bounds how long a connection attempt itself can
+      // hang before giving up.
+      disableOfflineQueue: true,
+      socket: {
+        connectTimeout: 8000,
+        // Keep retrying in the background (Redis coming back later should
+        // "just work" again), but cap the backoff so retries don't pile up.
+        reconnectStrategy: (retries) => Math.min(retries * 500, 10000),
+      },
+    });
     client.on("error", (err) => {
       console.error("Redis client error:", err.message);
     });
@@ -44,7 +64,23 @@ function getRedisClient() {
   }
 }
 
-/** Connects the shared client (no-op if already connecting/connected). */
+/**
+ * Connects the shared client (no-op if already connecting/connected).
+ *
+ * IMPORTANT: when `reconnectStrategy` is set (above) to keep retrying
+ * forever, node-redis's own `client.connect()` promise does NOT reject on
+ * a connection refusal the way you'd expect — it just keeps retrying
+ * internally per the strategy and never settles at all if the server
+ * keeps refusing. Without a timeout of our own here, that turned into
+ * the server itself hanging forever at startup (this is awaited before
+ * app.listen() in server.js) any time REDIS_URL was set but pointed at
+ * something unreachable — worse than the per-command hang this was meant
+ * to fix. The race below bounds how long any caller waits for the FIRST
+ * connection, while leaving the real connect attempt (cached in
+ * `connectPromise`) running in the background — if Redis does come up
+ * later, that attempt can still succeed and the app quietly starts using
+ * it from then on.
+ */
 async function connectRedis() {
   const c = getRedisClient();
   if (!c) return null;
@@ -54,7 +90,17 @@ async function connectRedis() {
       throw err;
     });
   }
-  return connectPromise;
+  const STARTUP_TIMEOUT_MS = 8000;
+  return Promise.race([
+    connectPromise,
+    new Promise((_, reject) => {
+      const timer = setTimeout(
+        () => reject(new Error(`Timed out after ${STARTUP_TIMEOUT_MS}ms waiting for Redis to connect`)),
+        STARTUP_TIMEOUT_MS
+      );
+      if (timer.unref) timer.unref();
+    }),
+  ]);
 }
 
 /** Test-only: lets tests inject a fake client instead of a real connection. */

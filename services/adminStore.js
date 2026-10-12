@@ -36,8 +36,15 @@ function writeJsonFile(file, data) {
 async function getViewers() {
   const redis = getRedisClient();
   if (redis) {
-    const raw = await redis.get(REDIS_VIEWERS_KEY);
-    return raw ? JSON.parse(raw) : [];
+    try {
+      const raw = await redis.get(REDIS_VIEWERS_KEY);
+      return raw ? JSON.parse(raw) : [];
+    } catch (err) {
+      // Redis is configured but not reachable right now (now fails fast
+      // instead of hanging — see redisClient.js) — degrade to the local
+      // file rather than breaking whatever feature called this.
+      console.error("Redis unavailable for getViewers(), falling back to local file:", err.message);
+    }
   }
   return readJsonFile(VIEWERS_FILE, []);
 }
@@ -45,8 +52,12 @@ async function getViewers() {
 async function saveViewers(viewers) {
   const redis = getRedisClient();
   if (redis) {
-    await redis.set(REDIS_VIEWERS_KEY, JSON.stringify(viewers));
-    return;
+    try {
+      await redis.set(REDIS_VIEWERS_KEY, JSON.stringify(viewers));
+      return;
+    } catch (err) {
+      console.error("Redis unavailable for saveViewers(), falling back to local file:", err.message);
+    }
   }
   writeJsonFile(VIEWERS_FILE, viewers);
 }
@@ -77,11 +88,18 @@ async function removeViewer(email) {
 async function getComposePassword() {
   const redis = getRedisClient();
   let stored = null;
+  let redisFailed = false;
 
   if (redis) {
-    const raw = await redis.get(REDIS_COMPOSE_KEY);
-    stored = raw ? JSON.parse(raw) : null;
-  } else {
+    try {
+      const raw = await redis.get(REDIS_COMPOSE_KEY);
+      stored = raw ? JSON.parse(raw) : null;
+    } catch (err) {
+      console.error("Redis unavailable for getComposePassword(), falling back to local file:", err.message);
+      redisFailed = true;
+    }
+  }
+  if (!redis || redisFailed) {
     stored = readJsonFile(COMPOSE_CONFIG_FILE, null);
   }
 
@@ -100,8 +118,12 @@ async function setComposePassword(newPassword, changedBy) {
 
   const redis = getRedisClient();
   if (redis) {
-    await redis.set(REDIS_COMPOSE_KEY, JSON.stringify(payload));
-    return;
+    try {
+      await redis.set(REDIS_COMPOSE_KEY, JSON.stringify(payload));
+      return;
+    } catch (err) {
+      console.error("Redis unavailable for setComposePassword(), falling back to local file:", err.message);
+    }
   }
   writeJsonFile(COMPOSE_CONFIG_FILE, payload);
 }

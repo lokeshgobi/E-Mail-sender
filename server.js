@@ -533,8 +533,8 @@ app.get("/api/inbox/messages", viewerAuth.requireViewer, async (req, res) => {
 // ---------------------------------------------------------------------------
 app.get("/api/inbox/messages/:id", viewerAuth.requireViewer, async (req, res) => {
   try {
-    activityStore.touch(req.session.viewer.email);
     const message = await inbox.getMessage(req.params.id);
+    activityStore.record(req.session.viewer.email, "opened_message", { subject: message.subject });
     res.json({ success: true, message });
     // Mark it read on the real Gmail account after responding — the person
     // already has the content, no need to make them wait on this.
@@ -582,6 +582,7 @@ app.post("/api/compose/verify", async (req, res) => {
   try {
     if (await composeAuth.verify(password)) {
       req.session.composeUnlocked = true;
+      activityStore.record(req.session.viewer?.email || "compose user", "unlocked_compose");
       return res.json({ success: true });
     }
     res.status(401).json({ success: false, error: "Incorrect password." });
@@ -631,6 +632,7 @@ app.post("/api/admin/viewers", viewerAuth.requireAdmin, async (req, res) => {
     if (!result.added) {
       return res.status(400).json({ success: false, error: "That email is already authorized." });
     }
+    activityStore.record(req.session.viewer.email, "added_viewer", { email });
     res.json({ success: true, viewers: await adminStore.getViewers() });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
@@ -640,6 +642,9 @@ app.post("/api/admin/viewers", viewerAuth.requireAdmin, async (req, res) => {
 app.delete("/api/admin/viewers/:email", viewerAuth.requireAdmin, async (req, res) => {
   try {
     const removed = await adminStore.removeViewer(req.params.email);
+    if (removed) {
+      activityStore.record(req.session.viewer.email, "removed_viewer", { email: req.params.email });
+    }
     res.json({ success: removed, viewers: await adminStore.getViewers() });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
@@ -653,6 +658,7 @@ app.post("/api/admin/compose-password", viewerAuth.requireAdmin, async (req, res
   }
   try {
     await adminStore.setComposePassword(newPassword, req.session.viewer.email);
+    activityStore.record(req.session.viewer.email, "changed_compose_password");
     res.json({ success: true });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
@@ -663,7 +669,11 @@ app.get("/api/admin/activity", viewerAuth.requireAdmin, (req, res) => {
   res.json({
     success: true,
     activeUsers: activityStore.getActiveUsers(),
-    recentActivity: activityStore.getRecentActivity(50),
+    // Every viewer this server has ever seen and when, not just the ones
+    // active right now — the admin panel joins this against the viewers
+    // list to show a "Last seen" column.
+    allLastSeen: activityStore.getAllLastSeen(),
+    recentActivity: activityStore.getRecentActivity(200),
   });
 });
 
@@ -702,6 +712,8 @@ async function startServer() {
       console.error(`Redis: could not connect at startup (${err.message}). Continuing without it — sessions and admin data will not persist across restarts.`);
     }
   }
+
+  await activityStore.init();
 
   app.listen(PORT, async () => {
     console.log(`MailFlow backend running at http://localhost:${PORT}`);

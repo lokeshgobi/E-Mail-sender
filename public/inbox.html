@@ -461,7 +461,12 @@
     }
     try {
       const params = new URLSearchParams();
-      params.set("folder", currentFolder);
+      // Searching looks across every folder, the way Gmail's search bar
+      // does, rather than being limited to whichever folder tab happens to
+      // be open — otherwise a search felt broken any time the match was
+      // actually sitting in a different folder than the current tab.
+      // Browsing without a query stays scoped to the selected folder.
+      params.set("folder", currentQuery ? "ALL" : currentFolder);
       if (currentQuery) params.set("q", currentQuery);
       if (append && nextPageToken) params.set("pageToken", nextPageToken);
 

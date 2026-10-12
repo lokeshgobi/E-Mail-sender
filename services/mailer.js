@@ -39,16 +39,18 @@ function getTransporter() {
     pool: true,
     maxConnections: Number(process.env.SEND_CONCURRENCY || 3),
     maxMessages: Infinity,
-    // nodemailer's own defaults here are generous enough to be the actual
-    // cause of "takes 5+ minutes" if a connection attempt ever stalls
-    // instead of cleanly failing (connectionTimeout defaults to 2 minutes,
-    // and the retry loop in sendOne() below would then do that up to 3
-    // times). These make a stuck attempt fail fast so a retry — or the
-    // next recipient — can actually happen instead of everything queuing
-    // up behind one hung connection.
-    connectionTimeout: 15000,
-    greetingTimeout: 10000,
-    socketTimeout: 30000,
+    // nodemailer's own defaults here are high enough (2 min connect, 10 min
+    // socket) that a genuinely stuck connection could hang for minutes
+    // before the retry loop in sendOne() below even gets a chance to react.
+    // These trim that down, but NOT down to the point of false alarms —
+    // some providers (Hostinger included) are just slow to send the SMTP
+    // greeting, especially under real-world network latency/jitter, and a
+    // too-tight timeout turns a slow-but-working connection into a
+    // guaranteed failure. Configurable via env in case a given network
+    // needs more room than this default.
+    connectionTimeout: Number(process.env.SMTP_CONNECTION_TIMEOUT_MS) || 30000,
+    greetingTimeout: Number(process.env.SMTP_GREETING_TIMEOUT_MS) || 20000,
+    socketTimeout: Number(process.env.SMTP_SOCKET_TIMEOUT_MS) || 60000,
   });
   return transporter;
 }
@@ -158,12 +160,20 @@ async function sendOne({ toEmail, toName, subject, message, attachments }) {
       // ourselves over IMAP, the same way those clients do, right after a
       // successful send. Best-effort: never fails the actual send.
       inbox.appendToSent(raw).catch((err) => {
-        console.error("Could not save a copy to the Sent folder:", err.message);
+        const codeSuffix = err?.code ? ` (${err.code})` : "";
+        console.error("Could not save a copy to the Sent folder:", err.message + codeSuffix);
       });
 
       return { status: "sent" };
     } catch (err) {
-      lastError = err?.response || err?.message || "Unknown error while sending";
+      // err.code (ETIMEDOUT, ECONNREFUSED, EAUTH, ...) is the actual
+      // reachability/auth reason and is easy to miss in just err.message —
+      // surface it both in the UI-facing error and the server log, since
+      // "Connection timeout" alone isn't enough to tell a blocked outbound
+      // port apart from a wrong host/port or a slow-but-working network.
+      const codeSuffix = err?.code ? ` (${err.code})` : "";
+      lastError = (err?.response || err?.message || "Unknown error while sending") + codeSuffix;
+      console.error(`Send attempt ${attempt}/${maxAttempts} to ${toEmail} failed:`, lastError);
 
       if (attempt < maxAttempts && isRetryableError(err)) {
         await sleep(500 * Math.pow(2, attempt - 1)); // 500ms, 1s, 2s

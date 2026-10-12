@@ -144,7 +144,7 @@
     </form>
 
     <table>
-      <thead><tr><th>Email</th><th>Role</th><th>Added</th><th></th></tr></thead>
+      <thead><tr><th>Email</th><th>Role</th><th>Added</th><th>Last seen</th><th></th></tr></thead>
       <tbody id="viewerTableBody"></tbody>
     </table>
   </div>
@@ -253,11 +253,20 @@
     }
   }
 
+  // Populated by loadActivity() (the /api/admin/activity response carries
+  // last-seen for every viewer this server has ever seen) and cached here
+  // so renderViewers() can show it without a second round trip of its own.
+  let lastSeenMap = {};
+  let lastViewersData = [];
+  let lastAdminEmailsData = [];
+
   async function loadViewers() {
     try {
       const res = await fetch(API_BASE + "/api/admin/viewers");
       const data = await res.json();
       if (!res.ok || !data.success) throw new Error(data.error || "Could not load viewers.");
+      lastViewersData = data.viewers;
+      lastAdminEmailsData = data.adminEmails;
       renderViewers(data.viewers, data.adminEmails);
     } catch (err) {
       showMsg(viewerMsg, err.message, "error");
@@ -270,18 +279,22 @@
     const all = [...adminRows, ...viewerRows];
 
     if (all.length === 0) {
-      viewerTableBody.innerHTML = `<tr class="empty-row"><td colspan="4">No one is authorized yet.</td></tr>`;
+      viewerTableBody.innerHTML = `<tr class="empty-row"><td colspan="5">No one is authorized yet.</td></tr>`;
       return;
     }
 
-    viewerTableBody.innerHTML = all.map((row) => `
+    viewerTableBody.innerHTML = all.map((row) => {
+      const lastSeenAt = lastSeenMap[row.email.toLowerCase()] || null;
+      return `
       <tr>
         <td>${escapeHTML(row.email)}</td>
         <td><span class="badge ${row.isAdmin ? "admin" : ""}">${row.isAdmin ? "Admin" : "Viewer"}</span></td>
         <td>${row.addedAt ? escapeHTML(timeAgo(row.addedAt)) : "—"}</td>
+        <td>${lastSeenAt ? escapeHTML(timeAgo(lastSeenAt)) : "Never"}</td>
         <td>${row.isAdmin ? "" : `<button class="btn btn-danger" data-remove="${escapeHTML(row.email)}">Remove</button>`}</td>
       </tr>
-    `).join("");
+    `;
+    }).join("");
 
     viewerTableBody.querySelectorAll("[data-remove]").forEach((btn) => {
       btn.addEventListener("click", () => removeViewer(btn.getAttribute("data-remove")));
@@ -353,6 +366,12 @@
       const data = await res.json();
       if (!res.ok || !data.success) return;
 
+      lastSeenMap = {};
+      (data.allLastSeen || []).forEach((u) => { lastSeenMap[u.email.toLowerCase()] = u.lastSeenAt; });
+      if (lastViewersData.length || lastAdminEmailsData.length) {
+        renderViewers(lastViewersData, lastAdminEmailsData);
+      }
+
       activeUsersList.innerHTML = data.activeUsers.length === 0
         ? `<div style="color:var(--muted); font-size:13px;">Nobody active right now.</div>`
         : data.activeUsers.map((u) => `
@@ -376,11 +395,18 @@
   }
 
   function describeAction(a) {
+    const d = a.detail || {};
     if (a.action === "signed_in") return "signed in";
     if (a.action === "sent_campaign") {
-      const d = a.detail || {};
       return `sent a campaign to ${d.recipients || "?"} recipient${d.recipients === 1 ? "" : "s"}${d.subject ? ` — "${escapeHTML(d.subject)}"` : ""}`;
     }
+    if (a.action === "opened_message") {
+      return `opened a message${d.subject ? ` — "${escapeHTML(d.subject)}"` : ""}`;
+    }
+    if (a.action === "unlocked_compose") return "unlocked Compose";
+    if (a.action === "added_viewer") return `added viewer ${escapeHTML(d.email || "")}`;
+    if (a.action === "removed_viewer") return `removed viewer ${escapeHTML(d.email || "")}`;
+    if (a.action === "changed_compose_password") return "changed the Compose password";
     return escapeHTML(a.action);
   }
 
