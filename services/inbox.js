@@ -56,6 +56,19 @@ function connectNewClient(slotIndex) {
     // env in case a given network needs more room than this default.
     connectionTimeout: Number(process.env.IMAP_CONNECTION_TIMEOUT_MS) || 30000,
     greetingTimeout: Number(process.env.IMAP_GREETING_TIMEOUT_MS) || 20000,
+    // ImapFlow hands { host, servername, port, ...tls } straight to Node's
+    // net.connect()/tls.connect() with no DNS resolution of its own, unlike
+    // mailer.js's nodemailer transport (which resolves an IPv4 address
+    // itself before connecting). On a network where the resolver hands back
+    // (or synthesizes, e.g. NAT64/DNS64) an IPv6 address for the mail host
+    // that doesn't actually route — common on some home/mobile networks —
+    // that shows up as exactly what was seen here: "connect ETIMEDOUT
+    // <ipv6 address>:993" while sending over SMTP is unaffected (or fails
+    // for an unrelated, genuinely-blocked-port reason). Forcing family 4
+    // here makes the connection ask for an IPv4 address only, so it can
+    // never attempt — or hang on — an IPv6 address that looks resolvable
+    // but doesn't work.
+    tls: { family: 4 },
   });
 
   let keepaliveTimer = null;

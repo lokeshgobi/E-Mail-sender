@@ -51,6 +51,14 @@ function getTransporter() {
     connectionTimeout: Number(process.env.SMTP_CONNECTION_TIMEOUT_MS) || 30000,
     greetingTimeout: Number(process.env.SMTP_GREETING_TIMEOUT_MS) || 20000,
     socketTimeout: Number(process.env.SMTP_SOCKET_TIMEOUT_MS) || 60000,
+    // Nodemailer already resolves an IPv4 address itself before connecting
+    // (it asks for A records first, same as this forces), so this is a
+    // belt-and-braces fallback for the one edge case where that lookup
+    // comes back empty and it falls through to a plain DNS lookup instead —
+    // see the matching comment on the IMAP client in services/inbox.js for
+    // why forcing IPv4 matters on a network with a broken/synthesized IPv6
+    // route to the mail host.
+    tls: { family: 4 },
   });
   return transporter;
 }
