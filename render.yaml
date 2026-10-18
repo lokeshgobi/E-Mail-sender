@@ -2,6 +2,10 @@
 # New -> Blueprint and select it. Render will prompt you for the "sync: false"
 # values below during setup.
 #
+# Sending: Render's free plan blocks outbound SMTP, so set RESEND_API_KEY
+# (see README "Sending with Resend") — mail then goes out over HTTPS.
+# Reading the inbox (IMAP, port 993) is not blocked and works as normal.
+#
 # Persistence: this uses Redis (REDIS_URL), not a Render disk, so the free
 # plan works fine. Get a free Redis database from https://upstash.com and
 # paste its "Redis URL" (not the REST API URL) as REDIS_URL below. Without
@@ -19,19 +23,31 @@ services:
         generateValue: true
       - key: REDIS_URL
         sync: false
+      # Sending (Resend)
+      - key: RESEND_API_KEY
+        sync: false
+      - key: RESEND_FROM_EMAIL
+        sync: false
+      # Mailbox login (used for IMAP inbox + Sent copies, and as reply-to)
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASS
+        sync: false
+      - key: MAIL_SENDER_NAME
+        sync: false
+      - key: IMAP_HOST
+        value: imap.hostinger.com
+      - key: IMAP_PORT
+        value: "993"
+      - key: GOOGLE_WEB_CLIENT_ID
+        sync: false
+      - key: GOOGLE_API_KEY
+        sync: false
       - key: GMAIL_CLIENT_ID
         sync: false
       - key: GMAIL_CLIENT_SECRET
         sync: false
       - key: GMAIL_REFRESH_TOKEN
-        sync: false
-      - key: GMAIL_SENDER_EMAIL
-        sync: false
-      - key: GMAIL_SENDER_NAME
-        sync: false
-      - key: GOOGLE_WEB_CLIENT_ID
-        sync: false
-      - key: GOOGLE_API_KEY
         sync: false
       - key: ADMIN_EMAILS
         sync: false

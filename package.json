@@ -1,7 +1,7 @@
 {
   "name": "mailflow-backend",
   "version": "1.0.0",
-  "description": "MailFlow backend — sends business emails to CSV-uploaded recipients over SMTP/IMAP.",
+  "description": "MailFlow backend — sends business emails to CSV-uploaded recipients through the Resend API and reads the inbox over IMAP.",
   "main": "server.js",
   "type": "commonjs",
   "scripts": {
@@ -14,11 +14,11 @@
     "dotenv": "^16.4.5",
     "express": "^4.19.2",
     "express-session": "^1.18.1",
-    "googleapis": "^140.0.1",
+    "googleapis": "^186.0.0",
     "imapflow": "^1.0.167",
     "mailparser": "^3.7.1",
     "multer": "^1.4.5-lts.1",
-    "nodemailer": "^6.9.14",
+    "nodemailer": "^10.1.5",
     "redis": "^4.7.0"
   },
   "engines": {

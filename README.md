@@ -39,6 +39,48 @@ services/activityStore.js           → tracks who's active and a recent activit
 scripts/get-refresh-token.js   → one-time script to authorize your Gmail (+ Drive) account
 ```
 
+## Sending with Resend (the only way this app sends)
+
+> The rest of this README was written for an earlier Gmail-API version. The app
+> now **sends through the Resend API (HTTPS)** and **reads the inbox over IMAP**.
+> This section is the current, correct setup.
+
+**Why:** Render's free plan blocks outbound SMTP (ports 25, 465 and 587), so
+sending through Hostinger's SMTP always ends in "Connection timeout". Resend is
+called over HTTPS (port 443), which is never blocked. Reading the inbox (IMAP,
+port 993) is not blocked and keeps working.
+
+1. **Create a Resend account** at https://resend.com (free plan: 100 emails/day,
+   3,000/month, 1 domain, 10 requests/second).
+2. **Add your domain** (Resend dashboard -> Domains -> Add Domain). Add your real
+   domain (the part after the `@` in your mailbox) so you can send *as* your
+   mailbox address.
+3. **Add the DNS records Resend shows** (Records tab) wherever your domain's DNS
+   is managed (for a Hostinger domain: hPanel -> Domains -> DNS records). Copy
+   them exactly. They are separate records (DKIM, plus SPF/MX for a `send` bounce
+   subdomain), so they do not replace your existing mailbox MX/SPF records. Wait
+   until the domain shows **Verified** (often ~15 minutes, up to a few hours).
+4. **Create an API key** (API Keys -> Create). "Sending access" is enough.
+5. **Set these on Render** (service -> Environment), then save (it redeploys):
+
+   | Key | Value |
+   |---|---|
+   | `RESEND_API_KEY` | the key, starting with `re_` (no quotes) |
+   | `RESEND_FROM_EMAIL` | your mailbox address, e.g. `you@yourdomain.com` |
+   | `MAIL_SENDER_NAME` | the display name recipients see (optional) |
+   | `SMTP_USER` / `SMTP_PASS` | your mailbox login (used only for the IMAP inbox, Sent copies and as reply-to, not for sending) |
+   | `IMAP_HOST` / `IMAP_PORT` | `imap.hostinger.com` / `993` |
+
+6. **Check it:** open `https://YOUR-APP.onrender.com/api/status/mail`.
+   `"sendingAccount":{"ok":true,"provider":"resend",...}` means sending is ready.
+   If it says the domain isn't verified, finish step 3.
+
+Notes: every send is also saved to your mailbox's Sent folder over IMAP. Replies
+go to `RESEND_REPLY_TO` (default: `SMTP_USER`). If the free daily limit (100) is
+hit, the remaining recipients show a clear "daily sending limit" error and it
+resets at midnight UTC (5:30 AM IST). The same setup works when running on your
+own computer: put the same values in `.env`.
+
 ## 1. Install dependencies
 
 ```bash

@@ -160,7 +160,7 @@ app.get("/api/status", (req, res) => {
 // ---------------------------------------------------------------------------
 app.get("/api/status/mail", async (req, res) => {
   const [sendingAccount, inboxAccount] = await Promise.all([
-    mailer.isConfigured() ? mailer.verifyConnection() : { ok: false, error: "SMTP is not configured." },
+    mailer.isConfigured() ? mailer.verifyConnection() : { ok: false, error: mailer.notConfiguredMessage() },
     inbox.isConfigured() ? inbox.verifyConnection() : { ok: false, error: "IMAP is not configured." },
   ]);
   res.json({ status: "ok", sendingAccount, inboxAccount, time: new Date().toISOString() });
@@ -333,9 +333,7 @@ app.post("/api/send", composeAuth.requireComposeUnlocked, async (req, res) => {
   if (!mailer.isConfigured()) {
     return res.status(500).json({
       success: false,
-      error:
-        "Outgoing mail is not configured on the server. Set SMTP_HOST, SMTP_PORT, SMTP_USER " +
-        "and SMTP_PASS in .env — see README.md.",
+      error: mailer.notConfiguredMessage(),
     });
   }
 
@@ -717,7 +715,7 @@ async function startServer() {
 
   app.listen(PORT, async () => {
     console.log(`MailFlow backend running at http://localhost:${PORT}`);
-    console.log(`Outgoing mail (SMTP) configured: ${mailer.isConfigured() ? "yes" : "no — see README.md"}`);
+    console.log(`Outgoing mail (Resend API) configured: ${mailer.isConfigured() ? "yes" : "no — set RESEND_API_KEY, see README.md"}`);
     console.log(`Inbox reading (IMAP) configured: ${inbox.isConfigured() ? "yes" : "no — see README.md"}`);
     console.log(`Admin data storage: ${adminStore.isUsingRedis() ? "Redis (persistent)" : "local file (NOT persistent on most cloud hosts — set REDIS_URL)"}`);
     try {
