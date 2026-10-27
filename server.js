@@ -27,6 +27,7 @@ const multer = require("multer");
 
 const { parseRecipientsCSV } = require("./services/csv");
 const mailer = require("./services/mailer");
+const { sanitizeEmailHtml, htmlToPlainText, wrapEmailHtml } = require("./services/richText");
 const attachmentStore = require("./services/attachmentStore");
 const drive = require("./services/drive");
 const inbox = require("./services/inbox");
@@ -308,7 +309,9 @@ function sseWrite(res, payload) {
 }
 
 app.post("/api/send", composeAuth.requireComposeUnlocked, async (req, res) => {
-  const { recipients, subject, message, attachmentIds } = req.body || {};
+  const { recipients, subject, attachmentIds } = req.body || {};
+  let { message } = req.body || {};
+  let messageHtml = null; // sanitized, base-font-wrapped HTML (null = plain-text message)
 
   if (!Array.isArray(recipients) || recipients.length === 0) {
     return res.status(400).json({ success: false, error: "No recipients provided." });
@@ -316,7 +319,20 @@ app.post("/api/send", composeAuth.requireComposeUnlocked, async (req, res) => {
   if (!subject || !subject.trim()) {
     return res.status(400).json({ success: false, error: "Subject is required." });
   }
-  if (!message || !message.trim()) {
+  // The Compose page sends the message as HTML (bold, spacing, fonts kept)
+  // plus a plain-text copy. The HTML is allow-listed here — never trusted
+  // as sent — and the plain-text part is regenerated from it.
+  const rawHtml = req.body && req.body.messageHtml;
+  if (typeof rawHtml === "string" && rawHtml.trim()) {
+    try {
+      const cleanHtml = sanitizeEmailHtml(rawHtml);
+      message = htmlToPlainText(cleanHtml);
+      messageHtml = wrapEmailHtml(cleanHtml);
+    } catch (err) {
+      return res.status(400).json({ success: false, error: err.message });
+    }
+  }
+  if (typeof message !== "string" || !message.trim()) {
     return res.status(400).json({ success: false, error: "Message is required." });
   }
 
@@ -384,6 +400,7 @@ app.post("/api/send", composeAuth.requireComposeUnlocked, async (req, res) => {
       recipients,
       subject,
       message,
+      html: messageHtml,
       attachments,
       onProgress: (entry) => {
         const c = campaigns.get(campaignId);

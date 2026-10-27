@@ -81,6 +81,17 @@ hit, the remaining recipients show a clear "daily sending limit" error and it
 resets at midnight UTC (5:30 AM IST). The same setup works when running on your
 own computer: put the same values in `.env`.
 
+## The message box keeps your formatting
+
+The Compose message box is a rich-text editor. Paste your email in from Gmail,
+Google Docs, Word or a web page and its **bold, italics, links, fonts, colours
+and paragraph spacing are kept** and sent as real HTML, in Arial (the same font
+Gmail's own composer uses), so the recipient sees what you see. You can also
+use the **B / I / U** buttons, **Insert link**, and **Clear formatting**. Pasted
+content is cleaned with an allow-list (in the browser and again on the server,
+`services/richText.js`): scripts, images, forms and Office junk are removed.
+Plain text pasted from Notepad keeps its blank lines and indentation.
+
 ## 1. Install dependencies
 
 ```bash

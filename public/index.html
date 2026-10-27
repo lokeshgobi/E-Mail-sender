@@ -197,9 +197,48 @@
   /* ---------- Message toolbar / link insert ---------- */
   .message-toolbar {
     display: flex;
-    justify-content: flex-end;
+    justify-content: flex-start;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
     margin-bottom: 8px;
   }
+  .toolbar-sep { flex: 1; }
+  .toolbar-btn.fmt { min-width: 36px; padding: 5px 10px; color: var(--primary); }
+
+  /* The message box is a rich-text editor. It deliberately uses the same
+     font the email is sent in (Arial, "small" — what Gmail's own composer
+     uses), so what you see here is what the recipient sees. */
+  .rich-editor {
+    width: 100%;
+    min-height: 240px;
+    max-height: 560px;
+    overflow-y: auto;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--bg);
+    padding: 12px 14px;
+    font-family: Arial, Helvetica, sans-serif;
+    font-size: small;
+    line-height: 1.4;
+    color: #222;
+    overflow-wrap: anywhere;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
+  }
+  .rich-editor:focus {
+    outline: none;
+    border-color: var(--primary);
+    background: var(--card);
+    box-shadow: 0 0 0 3px var(--ring);
+  }
+  .rich-editor.is-empty::before {
+    content: attr(data-placeholder);
+    color: var(--muted);
+    float: left;
+    height: 0;
+    pointer-events: none;
+  }
+  .rich-editor a, .preview-body a { color: #1a0dab; text-decoration: underline; }
 
   .toolbar-btn {
     font-size: 12.5px;
@@ -498,14 +537,15 @@
     border: 1px solid var(--border);
     border-radius: var(--radius-sm);
     padding: 18px;
-    font-size: 14px;
-    line-height: 1.7;
-    white-space: pre-wrap;
+    font-family: Arial, Helvetica, sans-serif;
+    font-size: small;
+    line-height: 1.4;
+    color: #222;
     word-break: break-word;
     min-height: 100px;
   }
 
-  .preview-body.empty { color: var(--muted); font-style: normal; }
+  .preview-body.empty { color: var(--muted); font-style: normal; font-family: inherit; font-size: 14px; }
 
   .preview-note {
     display: flex;
@@ -840,8 +880,13 @@
     </div>
 
     <div class="field">
-      <label class="field-label" for="messageInput">Message</label>
-      <div class="message-toolbar">
+      <label class="field-label" id="messageLabel">Message</label>
+      <div class="message-toolbar" id="messageToolbar">
+        <button type="button" class="toolbar-btn fmt" data-cmd="bold" title="Bold (Ctrl+B)"><b>B</b></button>
+        <button type="button" class="toolbar-btn fmt" data-cmd="italic" title="Italic (Ctrl+I)"><i>I</i></button>
+        <button type="button" class="toolbar-btn fmt" data-cmd="underline" title="Underline (Ctrl+U)"><u>U</u></button>
+        <button type="button" class="toolbar-btn" data-cmd="removeFormat" title="Remove bold/italic/colours from the selected text">Clear formatting</button>
+        <span class="toolbar-sep"></span>
         <button type="button" class="toolbar-btn" id="insertLinkBtn">🔗 Insert link</button>
       </div>
       <div class="link-form hidden" id="linkForm">
@@ -852,8 +897,8 @@
           <button type="button" class="btn btn-primary" id="linkInsertBtn">Insert</button>
         </div>
       </div>
-      <textarea id="messageInput" placeholder="Write your complete email here..."></textarea>
-      <div class="helper-text">Your message will be sent exactly as written to each recipient. Any links you paste or insert become clickable automatically.</div>
+      <div id="messageInput" class="rich-editor is-empty" contenteditable="true" role="textbox" aria-multiline="true" aria-labelledby="messageLabel" data-placeholder="Write your complete email here..."></div>
+      <div class="helper-text">Paste your email straight in — bold, links, fonts and spacing are kept and sent exactly as they appear here. Web links become clickable automatically.</div>
       <div class="char-count" id="charCount">0 characters</div>
     </div>
 
@@ -1010,6 +1055,7 @@ Sarah,sarah@example.com</pre>
 
 <div class="toast-stack" id="toastStack"></div>
 
+<script src="/editor.js"></script>
 <script>
 (function () {
   "use strict";
@@ -1088,7 +1134,9 @@ Sarah,sarah@example.com</pre>
   const connText = document.getElementById("connText");
 
   const subjectInput = document.getElementById("subjectInput");
-  const messageInput = document.getElementById("messageInput");
+  const messageInput = document.getElementById("messageInput"); // the rich-text editor (contenteditable)
+  const editor = MailEditor.attach(messageInput);
+  MailEditor.bindToolbar(document.getElementById("messageToolbar"), editor);
   const charCount = document.getElementById("charCount");
 
   const insertLinkBtn = document.getElementById("insertLinkBtn");
@@ -1202,7 +1250,7 @@ Sarah,sarah@example.com</pre>
   // ---------- Composer ----------
   function updatePreview() {
     const subject = subjectInput.value.trim();
-    const message = messageInput.value;
+    const message = editor.getText();
 
     previewSubject.textContent = subject || "—";
 
@@ -1210,7 +1258,8 @@ Sarah,sarah@example.com</pre>
       previewBody.textContent = "Your message will appear here as you type.";
       previewBody.classList.add("empty");
     } else {
-      previewBody.textContent = message;
+      // Already cleaned by the editor's allow-list (no scripts or active content).
+      previewBody.innerHTML = editor.getPreviewHtml();
       previewBody.classList.remove("empty");
     }
 
@@ -1395,20 +1444,11 @@ Sarah,sarah@example.com</pre>
       url = "https://" + url;
     }
 
-    const insertion = text ? `${text}: ${url}` : url;
-    const start = messageInput.selectionStart ?? messageInput.value.length;
-    const end = messageInput.selectionEnd ?? messageInput.value.length;
-    const before = messageInput.value.slice(0, start);
-    const after = messageInput.value.slice(end);
-    const needsLeadingSpace = before.length > 0 && !/\s$/.test(before);
-
-    messageInput.value = before + (needsLeadingSpace ? " " : "") + insertion + after;
-    messageInput.dispatchEvent(new Event("input"));
+    editor.insertLink(text, url);
 
     linkForm.classList.add("hidden");
     linkTextInput.value = "";
     linkUrlInput.value = "";
-    messageInput.focus();
   });
 
   // ---------- Quick send to one person ----------
@@ -1425,7 +1465,7 @@ Sarah,sarah@example.com</pre>
 
   quickSendBtn.addEventListener("click", () => {
     const subject = subjectInput.value.trim();
-    const message = messageInput.value.trim();
+    const message = editor.getText().trim();
     const email = quickSendEmail.value.trim();
     const name = quickSendName.value.trim();
 
@@ -1662,7 +1702,7 @@ Sarah,sarah@example.com</pre>
   // ---------- Send button gating ----------
   function updateSendButtonState() {
     const hasSubject = subjectInput.value.trim().length > 0;
-    const hasMessage = messageInput.value.trim().length > 0;
+    const hasMessage = !editor.isEmpty();
     const hasRecipients = recipients.filter(r => r.valid).length > 0;
     const hasPendingAttachment = attachments.some(a => a.pending);
 
@@ -1680,7 +1720,7 @@ Sarah,sarah@example.com</pre>
   function openModal() {
     const validRecipients = recipients.filter(r => r.valid);
     const subject = subjectInput.value.trim();
-    const message = messageInput.value.trim();
+    const message = editor.getText().trim();
     const readyAttachments = attachments.filter(a => a.id && !a.pending);
 
     modalDesc.textContent = `You are about to send this email to ${validRecipients.length} recipient${validRecipients.length === 1 ? "" : "s"}.`;
@@ -1728,7 +1768,8 @@ Sarah,sarah@example.com</pre>
   async function sendCampaign(recipientsOverride) {
     const validRecipients = recipientsOverride || recipients.filter(r => r.valid);
     const subject = subjectInput.value.trim();
-    const message = messageInput.value;
+    const message = editor.getText();
+    const messageHtml = editor.getHtml();
     const readyAttachments = attachments.filter(a => a.id && !a.pending);
 
     campaignStatus = "sending";
@@ -1756,6 +1797,7 @@ Sarah,sarah@example.com</pre>
           recipients: validRecipients.map(r => ({ id: r.id, name: r.name, email: r.email })),
           subject: subject,
           message: message,
+          messageHtml: messageHtml,
           attachmentIds: readyAttachments.map(a => a.id)
         })
       });
@@ -1873,7 +1915,7 @@ Sarah,sarah@example.com</pre>
   // ---------- New campaign / reset ----------
   newCampaignBtn.addEventListener("click", () => {
     subjectInput.value = "";
-    messageInput.value = "";
+    editor.clear();
     recipients = [];
     uploadedFile = null;
     fileInput.value = "";

@@ -40,7 +40,10 @@ function preserveWhitespace(escapedText) {
       const restHtml = rest.replace(/ {2,}/g, (run) => "&nbsp;".repeat(run.length));
       return leadingHtml + restHtml;
     })
-    .join("<br>\n");
+    // NOT "<br>\n": the wrapper below is white-space: pre-wrap, so a literal
+    // newline after a <br> renders as a SECOND line break — which is what
+    // turned every line into a blank-line-separated paragraph for recipients.
+    .join("<br>");
 }
 
 /**

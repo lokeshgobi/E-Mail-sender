@@ -257,7 +257,7 @@ async function postEmailToResend(body, idempotencyKey) {
   throw resendHttpError(res);
 }
 
-async function sendViaResend({ toEmail, toName, subject, message, attachments, idempotencyKey }) {
+async function sendViaResend({ toEmail, toName, subject, message, html, attachments, idempotencyKey }) {
   const files = (attachments || []).map((att) => ({
     filename: att.filename,
     content: toBase64(att.buffer),
@@ -278,7 +278,7 @@ async function sendViaResend({ toEmail, toName, subject, message, attachments, i
     to: [formatAddress(toName, toEmail)],
     subject: String(subject).replace(/[\r\n]+/g, " ").trim(),
     text: message,
-    html: linkifyToHtml(message),
+    html: html || linkifyToHtml(message),
     reply_to: getReplyTo(),
   };
   if (files.length) body.attachments = files;
@@ -384,7 +384,7 @@ function toMailComposerAttachments(attachments) {
  * Build the raw message now — after the send, so it never delays delivery —
  * and save it to the Sent folder. Best-effort: never fails the actual send.
  */
-function saveSentCopyForResend({ toEmail, toName, subject, message, attachments }) {
+function saveSentCopyForResend({ toEmail, toName, subject, message, html, attachments }) {
   if (!inbox.isConfigured()) return;
   const fromName = process.env.MAIL_SENDER_NAME;
   const fromEmail = getFromEmail();
@@ -394,7 +394,7 @@ function saveSentCopyForResend({ toEmail, toName, subject, message, attachments 
     replyTo: getReplyTo(),
     subject,
     text: message,
-    html: linkifyToHtml(message),
+    html: html || linkifyToHtml(message),
     attachments: toMailComposerAttachments(attachments),
   })
     .then((raw) => saveSentCopy(raw))
@@ -460,7 +460,7 @@ function retryDelayMs(err, attempt) {
  * Sends a single email, retrying with backoff on transient errors.
  * Returns { status: 'sent' } or { status: 'failed', error }.
  */
-async function sendOne({ toEmail, toName, subject, message, attachments }) {
+async function sendOne({ toEmail, toName, subject, message, html, attachments }) {
   const maxAttempts = 4;
   // The same key on every retry of THIS email, so if a response is lost
   // after Resend already accepted it, the retry can't send a duplicate.
@@ -470,8 +470,8 @@ async function sendOne({ toEmail, toName, subject, message, attachments }) {
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     await globalSendSemaphore.acquire();
     try {
-      await sendViaResend({ toEmail, toName, subject, message, attachments, idempotencyKey });
-      saveSentCopyForResend({ toEmail, toName, subject, message, attachments });
+      await sendViaResend({ toEmail, toName, subject, message, html, attachments, idempotencyKey });
+      saveSentCopyForResend({ toEmail, toName, subject, message, html, attachments });
       return { status: "sent" };
     } catch (err) {
       // err.code (ETIMEDOUT, rate_limit_exceeded, ...) is the real reason
@@ -500,7 +500,7 @@ async function sendOne({ toEmail, toName, subject, message, attachments }) {
  * sends run at the same time, not this function. `onProgress` fires as each
  * recipient finishes, in whatever order they actually complete.
  */
-async function sendCampaign({ recipients, subject, message, attachments = [], onProgress }) {
+async function sendCampaign({ recipients, subject, message, html, attachments = [], onProgress }) {
   const results = await Promise.all(
     recipients.map(async (recipient) => {
       const result = await sendOne({
@@ -508,6 +508,7 @@ async function sendCampaign({ recipients, subject, message, attachments = [], on
         toName: recipient.name,
         subject,
         message,
+        html,
         attachments,
       });
 
